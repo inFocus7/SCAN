@@ -1,0 +1,27 @@
+services:
+  nats:
+    image: nats:2.10
+    command: ["-js"]
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: dev
+    ports:
+      - "5432:5432"
+
+  backend:
+    build: ../../backend
+    environment:
+      PG_DSN: postgres://postgres:dev@postgres:5432/postgres?sslmode=disable
+      NATS_URL: nats://nats:4222
+    ports:
+      - "8080:8080"
+    depends_on:
+      - nats
+      - postgres
+
+

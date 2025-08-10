@@ -1,0 +1,29 @@
+# KSA (Kubernetes Space Agency)
+
+KSA is a k9s-like visualizer that renders Kubernetes as a living galaxy. This repo contains the v1 monorepo scaffolding:
+
+- `controller` (Go): Watches the K8s API using informers and publishes compact deltas to NATS JetStream.
+- `backend` (Go): Consumes deltas, maintains hot state, snapshots to Postgres, and serves the HTTP/WS API.
+- `web` (TypeScript/React/Three.js): Renders the scene, initializing from `/snapshot` and applying live deltas via `/stream`.
+- `migrations`: SQL migrations for Postgres state.
+- `deploy/dev`: Local development `docker-compose` (NATS, Postgres, Backend).
+- `charts`: Helm charts (to be filled in later phases).
+
+## Quick start (local)
+
+Prereqs: Go 1.22+, Node 20+, Docker.
+
+- Backend
+  ```sh
+  cd backend && go mod tidy && go build ./...
+  ```
+- Web
+  ```sh
+  cd web && npm install --no-fund --no-audit && npm run build
+  ```
+- Dev compose (NATS, Postgres, Backend):
+  ```sh
+  cd deploy/dev && docker compose up --build
+  ```
+
+See `ksa-v1-design.md` for the full design and roadmap.

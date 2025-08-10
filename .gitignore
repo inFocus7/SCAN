@@ -1,0 +1,35 @@
+# macOS
+.DS_Store
+
+# Node
+node_modules/
+**/node_modules/
+dist/
+build/
+.vite/
+.turbo/
+coverage/
+
+# Env
+.env
+.env.*
+
+# Go
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+**/bin/
+
+# Editor
+.idea/
+.vscode/
+
+# Logs
+*.log
+**/*.log
+
+
