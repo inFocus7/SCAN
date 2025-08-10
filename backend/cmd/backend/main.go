@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -9,7 +10,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/gorilla/websocket"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/cors"
+	"github.com/you/ksa/backend/internal/migrate"
+	"github.com/you/ksa/backend/internal/natsjs"
 )
 
 type snapshotResponse struct {
@@ -27,6 +31,20 @@ func main() {
 	addr := ":8080"
 	if v := os.Getenv("PORT"); v != "" {
 		addr = ":" + v
+	}
+	// Run migrations if PG_DSN is provided
+	if dsn := os.Getenv("PG_DSN"); dsn != "" {
+		if err := runMigrations(dsn); err != nil {
+			log.Fatalf("migration error: %v", err)
+		}
+	}
+	if nurl := os.Getenv("NATS_URL"); nurl != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := natsjs.EnsureStream(ctx, nurl); err != nil {
+			log.Fatalf("nats bootstrap error: %v", err)
+		}
+		log.Println("nats: stream KUBE-DELTA ensured")
 	}
 
 	r := chi.NewRouter()
@@ -66,4 +84,16 @@ func main() {
 	if err := http.ListenAndServe(addr, handler); err != nil {
 		log.Fatalf("server error: %v", err)
 	}
+}
+
+func runMigrations(dsn string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	return migrate.Run(ctx, pool)
 }

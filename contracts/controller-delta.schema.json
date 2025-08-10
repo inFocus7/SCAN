@@ -1,0 +1,49 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://ksa.io/schemas/controller-delta.json",
+  "type": "object",
+  "required": ["clusterId", "producerId", "ts", "ops"],
+  "properties": {
+    "clusterId": {"type": "string"},
+    "producerId": {"type": "string"},
+    "ts": {"type": "string", "format": "date-time"},
+    "ops": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["op", "kind", "uid", "rv"],
+        "properties": {
+          "op": {"type": "string", "enum": ["upsert", "delete"]},
+          "kind": {"type": "string"},
+          "uid": {"type": "string"},
+          "rv": {"type": "string"},
+          "ns": {"type": ["string", "null"]},
+          "name": {"type": ["string", "null"]},
+          "owner": {
+            "type": ["object", "null"],
+            "properties": {
+              "kind": {"type": "string"},
+              "uid": {"type": "string"}
+            },
+            "required": ["kind", "uid"]
+          },
+          "nodeName": {"type": ["string", "null"]},
+          "phase": {"type": ["string", "null"]},
+          "restartCount": {"type": ["integer", "null"]},
+          "metrics": {
+            "type": ["object", "null"],
+            "properties": {
+              "cpu_m": {"type": "number"},
+              "mem_mb": {"type": "number"}
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": false
+}
+
+
