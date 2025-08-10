@@ -30,6 +30,9 @@ spec:
         - name: web
           image: ghcr.io/infocus7/ksa-web:v0.1.0
           imagePullPolicy: IfNotPresent
+          env:
+            - name: VITE_BACKEND_URL
+              value: "http://ksa-backend.ksa.svc"
           ports:
             - containerPort: 80
 

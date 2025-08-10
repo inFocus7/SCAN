@@ -10,7 +10,11 @@ build: ## Build all Docker images
 	@set -e; \
 	for img in $(IMAGES); do \
 	  echo "[build] $$img -> $(REPO)/ksa-$$img:$(VERSION)"; \
-	  docker build -t $(REPO)/ksa-$$img:$(VERSION) ./$$img; \
+	  if [ "$$img" = "web" ]; then \
+	    docker build --build-arg VITE_BACKEND_URL=$${VITE_BACKEND_URL:-} -t $(REPO)/ksa-$$img:$(VERSION) ./$$img; \
+	  else \
+	    docker build -t $(REPO)/ksa-$$img:$(VERSION) ./$$img; \
+	  fi; \
 	done
 
 .PHONY: kind-load
