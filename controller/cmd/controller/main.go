@@ -8,10 +8,17 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
+	"k8s.io/client-go/tools/clientcmd"
+
+	"github.com/you/ksa/controller/internal/publisher"
+	"github.com/you/ksa/controller/internal/watch"
 )
 
 func main() {
-	log.Println("KSA Controller starting (skeleton)")
+	log.Println("KSA Controller starting")
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -31,13 +38,61 @@ func main() {
 		}
 	}()
 
+	// kube client
+	cfg, err := rest.InClusterConfig()
+	if err != nil {
+		// fallback to kubeconfig for local dev
+		kubeconfig := clientcmd.RecommendedHomeFile
+		if p := os.Getenv("KUBECONFIG"); p != "" {
+			kubeconfig = p
+		}
+		cfg, err = clientcmd.BuildConfigFromFlags("", kubeconfig)
+		if err != nil {
+			log.Fatalf("failed to init kube config: %v", err)
+		}
+	}
+	client, err := kubernetes.NewForConfig(cfg)
+	if err != nil {
+		log.Fatalf("failed to create kube client: %v", err)
+	}
+
+	// nats publisher
+	natsURL := os.Getenv("NATS_URL")
+	if natsURL == "" {
+		log.Fatalf("NATS_URL is required")
+	}
+	pub, err := publisher.New(natsURL)
+	if err != nil {
+		log.Fatalf("failed to init publisher: %v", err)
+	}
+	defer pub.Close()
+
+	clusterId := os.Getenv("CLUSTER_ID")
+	if clusterId == "" {
+		clusterId = "default"
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	events := make(chan watch.PodEvent, 1024)
+	if err := watch.StartPodInformer(ctx, client, func(e watch.PodEvent) { events <- e }); err != nil {
+		log.Fatalf("failed to start pod informer: %v", err)
+	}
+
+	go watch.BatchAndFlush(ctx, events, 50*time.Millisecond, 256, func(ops []interface{}) {
+		if err := pub.PublishDelta(clusterId, ops); err != nil {
+			log.Printf("publish error: %v", err)
+		}
+	})
+
 	// Wait for termination signals
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
 	log.Println("KSA Controller shutting down...")
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	_ = srv.Shutdown(ctx)
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel2()
+	_ = srv.Shutdown(ctx2)
 }

@@ -10,6 +10,8 @@ Prereqs:
 Apply:
 ```sh
 kubectl apply -f deploy/k8s/namespace.yaml
+kubectl apply -f deploy/k8s/nats.yaml
+kubectl apply -f deploy/k8s/postgres.yaml
 kubectl apply -f deploy/k8s/secrets.example.yaml   # or your own secrets
 kubectl apply -f deploy/k8s/backend.yaml
 kubectl apply -f deploy/k8s/web.yaml
@@ -27,6 +29,8 @@ Port-forward to test:
 kubectl -n ksa port-forward svc/ksa-backend 8080:80
 # Open another terminal for the web (if not behind ingress)
 kubectl -n ksa port-forward svc/ksa-web 8081:80
+# Optional: NATS monitoring
+kubectl -n ksa port-forward svc/nats 8222:8222
 ```
 
 Then open:
@@ -34,3 +38,4 @@ Then open:
 - Web (static): `http://localhost:8081`
 
 Note: This does not provision NATS/PG in-cluster; use your existing services or install via your preferred operators/charts.
+Now includes simple in-cluster NATS and Postgres for development/testing only.
