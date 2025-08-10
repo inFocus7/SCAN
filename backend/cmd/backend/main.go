@@ -12,8 +12,10 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/cors"
+	"github.com/you/ksa/backend/internal/apply"
 	"github.com/you/ksa/backend/internal/migrate"
 	"github.com/you/ksa/backend/internal/natsjs"
+	"github.com/you/ksa/backend/internal/state"
 )
 
 type snapshotResponse struct {
@@ -38,7 +40,9 @@ func main() {
 			log.Fatalf("migration error: %v", err)
 		}
 	}
-	if nurl := os.Getenv("NATS_URL"); nurl != "" {
+	var nurl string
+	if v := os.Getenv("NATS_URL"); v != "" {
+		nurl = v
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := natsjs.EnsureStream(ctx, nurl); err != nil {
@@ -53,10 +57,11 @@ func main() {
 		_, _ = w.Write([]byte("ok"))
 	})
 
+	hot := state.NewHotState()
 	r.Get("/api/v1/snapshot", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		resp := snapshotResponse{Seq: 0, TakenAt: time.Now().UTC().Format(time.RFC3339), Nodes: []any{}, Edges: []any{}}
-		_ = json.NewEncoder(w).Encode(resp)
+		snap := hot.BuildSnapshot()
+		_ = json.NewEncoder(w).Encode(snap)
 	})
 
 	r.Get("/api/v1/stream", func(w http.ResponseWriter, r *http.Request) {
@@ -79,6 +84,16 @@ func main() {
 	})
 
 	handler := cors.AllowAll().Handler(r)
+
+	// Start consumer after ensuring stream
+	if nurl != "" {
+		clusterId := os.Getenv("CLUSTER_ID")
+		if clusterId == "" {
+			clusterId = "default"
+		}
+		ctx, _ := context.WithCancel(context.Background())
+		_ = apply.Start(ctx, nurl, clusterId, hot)
+	}
 
 	log.Printf("KSA Backend listening on %s", addr)
 	if err := http.ListenAndServe(addr, handler); err != nil {

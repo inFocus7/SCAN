@@ -1,0 +1,107 @@
+package apply
+
+import (
+	"context"
+	"encoding/json"
+	"log"
+	"time"
+
+	nats "github.com/nats-io/nats.go"
+	"github.com/you/ksa/backend/internal/state"
+)
+
+type DeltaMessage struct {
+	ClusterID  string          `json:"clusterId"`
+	ProducerID string          `json:"producerId"`
+	Ts         string          `json:"ts"`
+	Ops        json.RawMessage `json:"ops"`
+}
+
+type op struct {
+	Op    string `json:"op"`
+	Kind  string `json:"kind"`
+	UID   string `json:"uid"`
+	RV    string `json:"rv"`
+	NS    string `json:"ns"`
+	Name  string `json:"name"`
+	Phase string `json:"phase"`
+}
+
+func Start(ctx context.Context, natsURL, clusterId string, st *state.HotState) error {
+	nc, err := nats.Connect(natsURL, nats.Name("ksa-backend-consumer"))
+	if err != nil {
+		return err
+	}
+	js, err := nc.JetStream()
+	if err != nil {
+		return err
+	}
+	subj := "ksa." + clusterId + ".deltas"
+	durable := "ksa-backend-" + clusterId
+	_, _ = js.AddConsumer("KUBE-DELTA", &nats.ConsumerConfig{
+		Durable:       durable,
+		FilterSubject: subj,
+		AckPolicy:     nats.AckExplicitPolicy,
+		AckWait:       time.Minute,
+		MaxAckPending: 1024,
+	})
+	sub, err := js.PullSubscribe(subj, durable, nats.BindStream("KUBE-DELTA"))
+	if err != nil {
+		return err
+	}
+
+	go func() {
+		log.Printf("apply: consumer started for %s", subj)
+		for {
+			select {
+			case <-ctx.Done():
+				_ = sub.Drain()
+				_ = nc.Drain()
+				return
+			default:
+			}
+
+			msgs, err := sub.Fetch(64, nats.MaxWait(2*time.Second))
+			if err == nats.ErrTimeout {
+				continue
+			}
+			if err != nil {
+				log.Printf("apply: fetch err: %v", err)
+				time.Sleep(300 * time.Millisecond)
+				continue
+			}
+			for _, m := range msgs {
+				var dm DeltaMessage
+				if err := json.Unmarshal(m.Data, &dm); err != nil {
+					log.Printf("apply: decode err: %v", err)
+					_ = m.Ack()
+					continue
+				}
+				var ops []op
+				if err := json.Unmarshal(dm.Ops, &ops); err != nil {
+					log.Printf("apply: ops decode err: %v", err)
+					_ = m.Ack()
+					continue
+				}
+				for _, o := range ops {
+					id := o.Kind + ":" + o.UID
+					switch o.Op {
+					case "upsert":
+						st.ApplyUpsert(state.NodeRecord{
+							ID:        id,
+							Kind:      o.Kind,
+							Namespace: o.NS,
+							Name:      o.Name,
+							Status:    map[string]any{"phase": o.Phase},
+							Metrics:   map[string]any{},
+						})
+					case "delete":
+						st.ApplyDelete(id)
+					}
+				}
+				_ = m.Ack()
+			}
+		}
+	}()
+	return nil
+}
