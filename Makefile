@@ -28,6 +28,23 @@ kind-load: ## Load built images into kind cluster
 .PHONY: kind-build-and-load
 kind-build-and-load: build kind-load ## Build images and load into kind
 
+.PHONY: helm-install
+helm-install: ## Install all charts into namespace ksa
+	helm upgrade --install ksa-backend charts/backend -n ksa --create-namespace
+	helm upgrade --install ksa-controller charts/controller -n ksa
+	helm upgrade --install ksa-web charts/web -n ksa
+
+.PHONY: helm-uninstall
+helm-uninstall: ## Uninstall all charts from namespace ksa
+	helm uninstall ksa-backend -n ksa || true
+	helm uninstall ksa-controller -n ksa || true
+	helm uninstall ksa-web -n ksa || true
+
+.PHONY: pf
+pf: ## Port-forward backend:8080 and web:8081
+	- kubectl -n ksa port-forward svc/ksa-backend 8080:80 &
+	- kubectl -n ksa port-forward svc/ksa-web 8081:80 &
+
 .PHONY: print
 print: ## Print resolved variables
 	@echo REPO=$(REPO)

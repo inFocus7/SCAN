@@ -16,6 +16,7 @@ import (
 	"github.com/you/ksa/backend/internal/migrate"
 	"github.com/you/ksa/backend/internal/natsjs"
 	"github.com/you/ksa/backend/internal/state"
+	wsb "github.com/you/ksa/backend/internal/ws"
 )
 
 type snapshotResponse struct {
@@ -64,6 +65,7 @@ func main() {
 		_ = json.NewEncoder(w).Encode(snap)
 	})
 
+	bus := wsb.NewBus()
 	r.Get("/api/v1/stream", func(w http.ResponseWriter, r *http.Request) {
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
@@ -71,15 +73,13 @@ func main() {
 			return
 		}
 		defer conn.Close()
+		bus.Add(conn)
+		defer bus.Remove(conn)
 
-		ticker := time.NewTicker(15 * time.Second)
+		ticker := time.NewTicker(30 * time.Second)
 		defer ticker.Stop()
-		for {
-			select {
-			case <-ticker.C:
-				// lightweight keepalive message
-				_ = conn.WriteJSON(map[string]any{"seq": 0, "ops": []any{}})
-			}
+		for range ticker.C {
+			_ = conn.WriteJSON(map[string]any{"seq": 0, "ops": []any{}})
 		}
 	})
 
@@ -92,7 +92,7 @@ func main() {
 			clusterId = "default"
 		}
 		ctx, _ := context.WithCancel(context.Background())
-		_ = apply.Start(ctx, nurl, clusterId, hot)
+		_ = apply.Start(ctx, nurl, clusterId, hot, bus)
 	}
 
 	log.Printf("KSA Backend listening on %s", addr)

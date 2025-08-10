@@ -8,6 +8,7 @@ import (
 
 	nats "github.com/nats-io/nats.go"
 	"github.com/you/ksa/backend/internal/state"
+	wsb "github.com/you/ksa/backend/internal/ws"
 )
 
 type DeltaMessage struct {
@@ -27,7 +28,7 @@ type op struct {
 	Phase string `json:"phase"`
 }
 
-func Start(ctx context.Context, natsURL, clusterId string, st *state.HotState) error {
+func Start(ctx context.Context, natsURL, clusterId string, st *state.HotState, bus *wsb.Bus) error {
 	nc, err := nats.Connect(natsURL, nats.Name("ksa-backend-consumer"))
 	if err != nil {
 		return err
@@ -95,8 +96,16 @@ func Start(ctx context.Context, natsURL, clusterId string, st *state.HotState) e
 							Status:    map[string]any{"phase": o.Phase},
 							Metrics:   map[string]any{},
 						})
+						if bus != nil {
+							seq := st.NextSeq()
+							bus.Broadcast(map[string]any{"seq": seq, "ops": []any{map[string]any{"op": "upsert", "id": id}}})
+						}
 					case "delete":
 						st.ApplyDelete(id)
+						if bus != nil {
+							seq := st.NextSeq()
+							bus.Broadcast(map[string]any{"seq": seq, "ops": []any{map[string]any{"op": "delete", "id": id}}})
+						}
 					}
 				}
 				_ = m.Ack()

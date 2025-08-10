@@ -49,6 +49,13 @@ func (s *HotState) SetSeq(seq int64) {
 	s.mu.Unlock()
 }
 
+func (s *HotState) NextSeq() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.seq++
+	return s.seq
+}
+
 func (s *HotState) ApplyUpsert(node NodeRecord) {
 	s.mu.Lock()
 	s.nodes[node.ID] = node
