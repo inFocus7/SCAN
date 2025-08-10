@@ -15,13 +15,16 @@ import (
 )
 
 type PodEvent struct {
-	Op    string
-	Kind  string
-	UID   string
-	RV    string
-	NS    string
-	Name  string
-	Phase string
+	Op        string
+	Kind      string
+	UID       string
+	RV        string
+	NS        string
+	Name      string
+	Phase     string
+	OwnerKind string
+	OwnerUID  string
+	NodeName  string
 }
 
 func StartPodInformer(ctx context.Context, client kubernetes.Interface, onEvent func(PodEvent)) error {
@@ -66,14 +69,24 @@ func StartPodInformer(ctx context.Context, client kubernetes.Interface, onEvent 
 
 func toEvent(op string, pod *corev1.Pod) PodEvent {
 	phase := string(pod.Status.Phase)
+	ownerKind := ""
+	ownerUID := ""
+	if len(pod.OwnerReferences) > 0 {
+		ref := pod.OwnerReferences[0]
+		ownerKind = ref.Kind
+		ownerUID = string(ref.UID)
+	}
 	return PodEvent{
-		Op:    op,
-		Kind:  "Pod",
-		UID:   string(pod.UID),
-		RV:    pod.ResourceVersion,
-		NS:    pod.Namespace,
-		Name:  pod.Name,
-		Phase: phase,
+		Op:        op,
+		Kind:      "Pod",
+		UID:       string(pod.UID),
+		RV:        pod.ResourceVersion,
+		NS:        pod.Namespace,
+		Name:      pod.Name,
+		Phase:     phase,
+		OwnerKind: ownerKind,
+		OwnerUID:  ownerUID,
+		NodeName:  pod.Spec.NodeName,
 	}
 }
 
@@ -89,7 +102,7 @@ func BatchAndFlush(ctx context.Context, in <-chan PodEvent, flushEvery time.Dura
 			}
 			return
 		case e := <-in:
-			buf = append(buf, map[string]interface{}{
+			m := map[string]interface{}{
 				"op":    e.Op,
 				"kind":  e.Kind,
 				"uid":   e.UID,
@@ -97,7 +110,14 @@ func BatchAndFlush(ctx context.Context, in <-chan PodEvent, flushEvery time.Dura
 				"ns":    e.NS,
 				"name":  e.Name,
 				"phase": e.Phase,
-			})
+			}
+			if e.OwnerUID != "" {
+				m["owner"] = map[string]string{"kind": e.OwnerKind, "uid": e.OwnerUID}
+			}
+			if e.NodeName != "" {
+				m["nodeName"] = e.NodeName
+			}
+			buf = append(buf, m)
 			if len(buf) >= max {
 				emit(buf)
 				buf = nil

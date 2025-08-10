@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/cors"
 	"github.com/you/ksa/backend/internal/apply"
+	"github.com/you/ksa/backend/internal/db"
 	"github.com/you/ksa/backend/internal/migrate"
 	"github.com/you/ksa/backend/internal/natsjs"
 	"github.com/you/ksa/backend/internal/state"
@@ -92,6 +93,24 @@ func main() {
 			clusterId = "default"
 		}
 		ctx, _ := context.WithCancel(context.Background())
+		// optional periodic snapshot persistence if PG_DSN is set
+		var pool *pgxpool.Pool
+		if dsn := os.Getenv("PG_DSN"); dsn != "" {
+			pctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			var err error
+			pool, err = pgxpool.New(pctx, dsn)
+			if err == nil {
+				go func() {
+					t := time.NewTicker(10 * time.Second)
+					defer t.Stop()
+					for range t.C {
+						snap := hot.BuildSnapshot()
+						_ = db.SaveSnapshot(context.Background(), pool, clusterId, snap.Seq, snap.Nodes, snap.Edges)
+					}
+				}()
+			}
+		}
 		_ = apply.Start(ctx, nurl, clusterId, hot, bus)
 	}
 
