@@ -11,6 +11,34 @@ spec:
       targetPort: 8080
       name: http
 ---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ksa-backend
+  namespace: ksa
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ksa-backend
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ksa-backend
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ksa-backend
+subjects:
+  - kind: ServiceAccount
+    name: ksa-backend
+    namespace: ksa
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -26,6 +54,7 @@ spec:
       labels:
         app: ksa-backend
     spec:
+      serviceAccountName: ksa-backend
       containers:
         - name: backend
           image: ghcr.io/infocus7/ksa-backend:v0.1.0

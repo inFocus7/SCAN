@@ -84,6 +84,20 @@ func main() {
 		}
 	})
 
+	// Build kube client once (optional; you may rebuild per-req if desired)
+	kube, kubeErr := wsb.BuildKubeClient()
+	if kubeErr != nil {
+		log.Printf("kube client init failed: %v (logs endpoint will 503)", kubeErr)
+	}
+	// Logs endpoint: ws stream of pod container logs
+	r.Get("/api/v1/logs", func(w http.ResponseWriter, r *http.Request) {
+		if kubeErr != nil || kube == nil {
+			http.Error(w, "kube unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		wsb.StreamPodLogs(w, r, upgrader, kube)
+	})
+
 	handler := cors.AllowAll().Handler(r)
 
 	// Start consumer after ensuring stream

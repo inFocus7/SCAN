@@ -6,6 +6,7 @@ import './index.css'
 import { applyPalette, palettes } from './ui/theme'
 import GrainOverlay from './ui/GrainOverlay'
 import DetailsPanel from './ui/DetailsPanel'
+import LogsPanel from './ui/LogsPanel'
 
 export default function App() {
   const [health, setHealth] = useState('offline')
@@ -117,6 +118,7 @@ export default function App() {
         </div>
         <DetailsPanel snapshot={snapshot} selectedId={selectedId} onFocus={setSelectedId} />
       </div>
+      <LogsPanel snapshot={snapshot} selectedId={selectedId} />
       {hover && (
         <div style={{ position: 'fixed', left: hover.x + 12, top: hover.y + 12, background: 'var(--surface)', color: 'var(--text)', padding: '6px 8px', border: '1px solid var(--accent)', boxShadow: '0 0 0 1px var(--grid) inset', pointerEvents: 'none', fontSize: 12 }}>
           {hover.text}

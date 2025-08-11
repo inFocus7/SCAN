@@ -464,6 +464,45 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId, onSelec
       }
     }
 
+    // Orphan pods (no ownerId) placement within namespace, safely away from systems
+    const orphansByNs = new Map<string, any[]>()
+    for (const p of snap.nodes.filter(n => n.kind === 'Pod' && !n.ownerId) as any[]) {
+      const ns = p.ns || 'default'
+      const arr = orphansByNs.get(ns) || []
+      arr.push(p)
+      orphansByNs.set(ns, arr)
+    }
+    const idToOrphanPosition = new Map<string, THREE.Vector3>()
+    for (const [ns, arr] of orphansByNs) {
+      const center = nsCenter.get(ns) || new THREE.Vector3()
+      const tiltQ = nsTiltMapRef.current.get(ns)
+      // Estimate max star spread to place orphans outside systems
+      let maxStarRadius = 0
+      const stars = (deploymentsByNs.get(ns) || []) as any[]
+      for (const d of stars) {
+        const p = idToStarPosition.get(d.id)
+        if (!p) continue
+        const r = p.clone().sub(center).length()
+        if (r > maxStarRadius) maxStarRadius = r
+      }
+      const baseRadius = Math.max(20, maxStarRadius + 24) // margin away from systems
+      const phiO = Math.PI * (3 - Math.sqrt(5))
+      // Deterministic order for stable layout
+      arr.sort((a: any, b: any) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      for (let i = 0; i < arr.length; i++) {
+        const pod = arr[i]
+        const seed = hash32(pod.id)
+        const ang = i * phiO + (seed % 360) * (Math.PI / 180)
+        const jitter = 2 + (seed % 3) // small radial jitter
+        const r = baseRadius + jitter
+        const y = (rand01(seed, 17) - 0.5) * 8
+        const local = new THREE.Vector3(Math.cos(ang) * r, y, Math.sin(ang) * r)
+        if (tiltQ) local.applyQuaternion(tiltQ)
+        const pos = new THREE.Vector3(center.x + local.x, center.y + local.y, center.z + local.z)
+        idToOrphanPosition.set(pod.id, pos)
+      }
+    }
+
     const deploymentsSorted = [...(snap.nodes.filter(n => n.kind === 'Deployment') as any[])]
       .sort((a: any, b: any) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 
@@ -518,7 +557,7 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId, onSelec
       }
     }
 
-    // Namespace bounding boxes with pickable centers
+    // Namespace bounding boxes with pickable centers (include orphans in sizing)
     const desiredNamespaces = new Set(namespaces)
     for (const ns of desiredNamespaces) {
       const center = nsCenter.get(ns) || new THREE.Vector3()
@@ -526,6 +565,15 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId, onSelec
       let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, minY = Infinity, maxY = -Infinity
       for (const d of stars) {
         const p = idToStarPosition.get(d.id)
+        if (!p) continue
+        minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x)
+        minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z)
+        minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y)
+      }
+      // Include orphan pod positions for sizing
+      const orphans = (orphansByNs.get(ns) || []) as any[]
+      for (const o of orphans) {
+        const p = idToOrphanPosition.get(o.id)
         if (!p) continue
         minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x)
         minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z)
@@ -624,6 +672,17 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId, onSelec
         ;(planet as any).orbitRadius = radius
         ;(planet as any).orbitSpeed = 0.1 + scale01(pod.metrics?.cpu_m ?? 0, minCPU, maxCPU) * 0.4 + (band * 0.02)
         ;(planet as any).orbitTilt = tiltQ || null
+      } else {
+        // Orphan pod: place statically within namespace
+        const pos = idToOrphanPosition.get(pod.id)
+        if (pos) {
+          planet.position.copy(pos)
+        }
+        ;(planet as any).isPlanet = true
+        ;(planet as any).orbitCenter = null
+        ;(planet as any).orbitRadius = 0
+        ;(planet as any).orbitSpeed = 0
+        ;(planet as any).orbitTilt = null
       }
     }
     // Remove stale planets
@@ -688,7 +747,7 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId, onSelec
       if (shouldUpdate) {
         lastUpdateMs = nowMs
         for (const obj of meshesRef.current) {
-          if ((obj as any).isPlanet) {
+          if ((obj as any).isPlanet && (obj as any).orbitCenter) {
           const centerStar = (obj as any).orbitCenter as THREE.Mesh
           const r = (obj as any).orbitRadius as number
           const s = (obj as any).orbitSpeed as number

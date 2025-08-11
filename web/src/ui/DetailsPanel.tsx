@@ -77,6 +77,7 @@ export default function DetailsPanel({ snapshot, selectedId, onFocus }: { snapsh
     const ns = selectedId!.slice(3)
     const nodesInNs = snapshot.nodes.filter(n => (n.ns || 'default') === ns)
     const deployments = nodesInNs.filter(n => n.kind === 'Deployment')
+    const orphanPods = nodesInNs.filter(n => n.kind === 'Pod' && !n.ownerId)
     const countsByKind = new Map<string, number>()
     for (const n of nodesInNs) countsByKind.set(n.kind, (countsByKind.get(n.kind) || 0) + 1)
     return (
@@ -99,6 +100,15 @@ export default function DetailsPanel({ snapshot, selectedId, onFocus }: { snapsh
               </div>
             ))}
           </div>
+          <div className="hud-grid" style={{ padding: 8, border: '1px solid var(--accent)' }}>
+            <div className="hud-title" style={{ marginBottom: 6 }}>Orphan Pods</div>
+            {orphanPods.length === 0 && <div style={{ fontSize: 12, opacity: 0.7 }}>None</div>}
+            {orphanPods.map(p => (
+              <div key={p.id} className="item-box" onClick={() => onFocus?.(p.id)}>
+                <div style={{ fontSize: 12 }}>{p.name}</div>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     )
@@ -110,6 +120,8 @@ export default function DetailsPanel({ snapshot, selectedId, onFocus }: { snapsh
         <div style={{ marginBottom: 8 }}><button className="chip-back" onClick={() => onFocus?.(`ns:${node.ns || 'default'}`)}>&larr; Namespace</button></div>
       ) : node.ownerId ? (
         <div style={{ marginBottom: 8 }}><button className="chip-back" onClick={() => onFocus?.(node.ownerId!)}>&larr; Parent</button></div>
+      ) : node.kind === 'Pod' ? (
+        <div style={{ marginBottom: 8 }}><button className="chip-back" onClick={() => onFocus?.(`ns:${node.ns || 'default'}`)}>&larr; Namespace</button></div>
       ) : (
         <div style={{ marginBottom: 8 }}><button className="chip-back" onClick={() => onFocus?.(null)}>&larr; Cluster Overview</button></div>
       )}
@@ -186,7 +198,9 @@ export default function DetailsPanel({ snapshot, selectedId, onFocus }: { snapsh
         <div className="hud-grid" style={{ padding: 8, border: '1px solid var(--accent)' }}>
           <div className="hud-title" style={{ marginBottom: 6 }}>Namespaces</div>
           {[...nsSet.values()].sort().map(ns => (
-            <div key={ns} style={{ fontSize: 12, borderBottom: '1px solid var(--grid)', padding: '4px 0' }}>{ns}</div>
+            <div key={ns} className="item-box" onClick={() => onFocus?.(`ns:${ns}`)}>
+              <div style={{ fontSize: 12 }}>{ns}</div>
+            </div>
           ))}
         </div>
       </div>

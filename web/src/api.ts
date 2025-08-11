@@ -107,4 +107,30 @@ export async function fetchHealth(): Promise<string> {
   return res.ok ? res.text() : `${res.status}`
 }
 
+// Stream container logs over WebSocket. Returns a close function to stop streaming.
+export function openContainerLogs(args: { ns: string; pod: string; container: string; onChunk: (text: string) => void; onStatus?: (s: 'connecting' | 'online' | 'offline') => void }): () => void {
+  const { ns, pod, container, onChunk, onStatus } = args
+  const urlBase = (BACKEND || '').replace(/^http/, 'ws')
+  const qs = `ns=${encodeURIComponent(ns)}&pod=${encodeURIComponent(pod)}&container=${encodeURIComponent(container)}`
+  const url = `${urlBase}/api/v1/logs?${qs}`
+  let socket: WebSocket | null = null
+  onStatus?.('connecting')
+  try {
+    socket = new WebSocket(url)
+  } catch {
+    onStatus?.('offline')
+    return () => {}
+  }
+  socket.onopen = () => onStatus?.('online')
+  socket.onmessage = (ev: MessageEvent) => {
+    const data = typeof ev.data === 'string' ? ev.data : ''
+    if (!data) return
+    onChunk(data)
+  }
+  const end = () => { onStatus?.('offline') }
+  socket.onerror = end
+  socket.onclose = end
+  return () => { try { socket?.close() } catch {} socket = null }
+}
+
 
