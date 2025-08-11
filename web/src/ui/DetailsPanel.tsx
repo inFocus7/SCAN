@@ -18,9 +18,10 @@ function StatBar({ label, used01, req01, hide }: { label: string; used01?: numbe
   )
 }
 
-export default function DetailsPanel({ snapshot, selectedId }: { snapshot: Snapshot | null; selectedId: string | null }) {
+export default function DetailsPanel({ snapshot, selectedId, onFocus }: { snapshot: Snapshot | null; selectedId: string | null; onFocus?: (id: string | null) => void }) {
   if (!snapshot) return null
-  const node = selectedId ? snapshot.nodes.find(n => n.id === selectedId || n.id === selectedId?.split('/c/')[0]) : undefined
+  const isContainerId = !!selectedId?.includes('/c/')
+  const node = selectedId ? snapshot.nodes.find(n => n.id === (isContainerId ? selectedId.split('/c/')[0] : selectedId)) : undefined
 
   const children: NodeRecord[] = node ? snapshot.nodes.filter(n => n.ownerId === node.id) : []
   let cpuUsed = node?.metrics?.cpu_m ?? 0
@@ -46,9 +47,36 @@ export default function DetailsPanel({ snapshot, selectedId }: { snapshot: Snaps
     // @ts-ignore reassign local const via let above if needed
   }
 
+  if (node && isContainerId) {
+    const containerName = selectedId!.split('/c/')[1]
+    const cont = (node.containers || []).find(c => c.name === containerName)
+    return (
+      <div className="hud" style={{ padding: 12 }}>
+        <div style={{ marginBottom: 8 }}><button className="chip-back" onClick={() => onFocus?.(node.id)}>&larr; Pod: {node.name}</button></div>
+        <div className="hud-title" style={{ marginBottom: 8 }}>CONTAINER {containerName}</div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <div>CPU (m)</div>
+              <div style={{ opacity: 0.8, fontSize: 12 }}>{fmt(cont?.cpu_m_req ?? 0, (cont as any)?.cpu_m_used ?? 0, cont?.cpu_m_lim ?? 0)}</div>
+            </div>
+            <StatBar used01={norm((cont as any)?.cpu_m_used ?? 0, Math.max(1, cont?.cpu_m_lim ?? 1))} req01={norm(cont?.cpu_m_req ?? 0, Math.max(1, cont?.cpu_m_lim ?? 1))} hide={(cont?.cpu_m_lim ?? 0) <= 0} label='' />
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
+              <div>Mem (MB)</div>
+              <div style={{ opacity: 0.8, fontSize: 12 }}>{fmt(cont?.mem_mb_req ?? 0, (cont as any)?.mem_mb_used ?? 0, cont?.mem_mb_lim ?? 0)}</div>
+            </div>
+            <StatBar used01={norm((cont as any)?.mem_mb_used ?? 0, Math.max(1, cont?.mem_mb_lim ?? 1))} req01={norm(cont?.mem_mb_req ?? 0, Math.max(1, cont?.mem_mb_lim ?? 1))} hide={(cont?.mem_mb_lim ?? 0) <= 0} label='' />
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   if (node) return (
     <div className="hud" style={{ padding: 12 }}>
-      <div className="hud-title" style={{ marginBottom: 8 }}>{node.kind} {node.ns ? node.ns + '/' : ''}{node.name}</div>
+      {node.ownerId && <div style={{ marginBottom: 8 }}><button className="chip-back" onClick={() => onFocus?.(node.ownerId!)}>&larr; Parent</button></div>}
+      {!node.ownerId && <div style={{ marginBottom: 8 }}><button className="chip-back" onClick={() => onFocus?.(null)}>&larr; Cluster Overview</button></div>}
+      <div className="hud-title" style={{ marginBottom: 8 }}>{node.kind} {node.name}</div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -63,36 +91,31 @@ export default function DetailsPanel({ snapshot, selectedId }: { snapshot: Snaps
           <StatBar used01={norm(memUsed, Math.max(memReq, memLim))} req01={norm(memReq, Math.max(memReq, memLim))} hide={memLim <= 0} label='' />
           <div style={{ fontSize: 12, opacity: 0.8, marginTop: 6 }}>UID: {selectedId}</div>
         </div>
-        <div className="hud-grid" style={{ padding: 8, border: '1px solid var(--accent)' }}>
-          <div className="hud-title" style={{ marginBottom: 6 }}>Children</div>
-          {children.length === 0 && <div style={{ fontSize: 12, opacity: 0.7 }}>None</div>}
-          {children.map(c => (
-            <div key={c.id} style={{ fontSize: 12, borderBottom: '1px solid var(--grid)', padding: '4px 0' }}>
-              {c.kind} {c.ns ? c.ns + '/' : ''}{c.name}
-            </div>
-          ))}
-        </div>
+        {node.kind === 'Deployment' ? (
+          <div className="hud-grid" style={{ padding: 8, border: '1px solid var(--accent)' }}>
+            <div className="hud-title" style={{ marginBottom: 6 }}>Pods</div>
+            {children.length === 0 && <div style={{ fontSize: 12, opacity: 0.7 }}>None</div>}
+            {children.map(c => (
+              <div key={c.id} className="item-box" onClick={() => onFocus?.(c.id)}>
+                <div style={{ fontSize: 12 }}>{c.name}</div>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {node.kind === 'Pod' ? (
+        <div className="hud-grid" style={{ padding: 8, border: '1px solid var(--accent)' }} >
+          <div className="hud-title" style={{ marginBottom: 6 }}>Containers</div>
+          {!node.containers || node.containers.length === 0 && <div style={{ fontSize: 12, opacity: 0.7 }}>None</div>}
+            {node.containers?.map(c => {
+              return (
+                <div key={c.name} className="item-box" onClick={() => onFocus?.(`${node.id}/c/${c.name}`)}>
+                  <div style={{ fontSize: 12 }}>{c.name}</div>
+                </div>
+              )
+            })}
+          </div>
+        ) : null}
       </div>
-      {node.kind === 'Pod' && node.containers?.length ? (
-        <div style={{ marginTop: 10 }}>
-          <div className="hud-title" style={{ marginBottom: 4 }}>Containers</div>
-          {node.containers.map(c => (
-            <div key={c.name} style={{ border: '1px solid var(--accent)', padding: 6, marginBottom: 6 }}>
-              <div style={{ fontSize: 12, marginBottom: 4 }}>{c.name} {c.image ? <span style={{ opacity: 0.7 }}>({c.image})</span> : null}</div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <div>CPU (m)</div>
-                <div style={{ opacity: 0.8, fontSize: 12 }}>{fmt(c.cpu_m_req ?? 0, (c as any).cpu_m_used ?? 0, c.cpu_m_lim ?? 0)}</div>
-              </div>
-              <StatBar used01={norm((c as any).cpu_m_used ?? 0, Math.max(1, c.cpu_m_lim ?? 1))} req01={norm(c.cpu_m_req ?? 0, Math.max(1, c.cpu_m_lim ?? 1))} hide={(c.cpu_m_lim ?? 0) <= 0} label='' />
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
-                <div>Mem (MB)</div>
-                <div style={{ opacity: 0.8, fontSize: 12 }}>{fmt(c.mem_mb_req ?? 0, (c as any).mem_mb_used ?? 0, c.mem_mb_lim ?? 0)}</div>
-              </div>
-              <StatBar used01={norm((c as any).mem_mb_used ?? 0, Math.max(1, c.mem_mb_lim ?? 1))} req01={norm(c.mem_mb_req ?? 0, Math.max(1, c.mem_mb_lim ?? 1))} hide={(c.mem_mb_lim ?? 0) <= 0} label='' />
-            </div>
-          ))}
-        </div>
-      ) : null}
 
       {node.kind === 'Container' && (
         <div style={{ marginTop: 10 }}>

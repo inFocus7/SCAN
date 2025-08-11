@@ -5,7 +5,7 @@ import type { Snapshot } from './types'
 
 type HoverInfo = { id: string; name?: string; kind?: string; ns?: string; phase?: string }
 
-export default function Scene({ snapshot, onHover, onSelect, selectedId }: { snapshot: Snapshot | null; onHover?: (info: HoverInfo | null, screen: { x: number, y: number }) => void; onSelect?: (id: string | null) => void; selectedId?: string | null }) {
+export default function Scene({ snapshot, onHover, onSelect, selectedId, onSelectedPosition }: { snapshot: Snapshot | null; onHover?: (info: HoverInfo | null, screen: { x: number, y: number }) => void; onSelect?: (id: string | null) => void; selectedId?: string | null; onSelectedPosition?: (pos: [number, number, number]) => void }) {
   const mountRef = useRef<HTMLDivElement | null>(null)
 
   const renderer = useMemo(() => new THREE.WebGLRenderer({ antialias: true }), [])
@@ -20,8 +20,10 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId }: { sna
   const selectedRef = useRef<string | null>(null)
   const followOffsetRef = useRef<THREE.Vector3 | null>(null)
   const followActiveRef = useRef<boolean>(false)
+  const onPosRef = useRef<typeof onSelectedPosition>()
   onHoverRef.current = onHover
   onSelectRef.current = onSelect
+  onPosRef.current = onSelectedPosition
   useEffect(() => { selectedRef.current = selectedId ?? null }, [selectedId])
 
   function smoothFocus(target: THREE.Vector3, distance: number = 10, ms: number = 450) {
@@ -108,6 +110,7 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId }: { sna
           const target = mesh.position
           // Keep the tracked object at the center; let the user freely rotate/zoom around it
           if (controlsRef.current?.target) controlsRef.current.target.lerp(target, 0.35)
+          onPosRef.current?.([target.x, target.y, target.z])
         }
       }
       renderer.render(scene, camera)
@@ -195,6 +198,23 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId }: { sna
       renderer.dispose()
     }
   }, [camera, renderer, scene, mouse, raycaster])
+
+  // Focus when selection changes via UI navigation
+  useEffect(() => {
+    if (!selectedId) {
+      // Reset camera smoothly to cluster overview when selection is cleared
+      smoothFocus(new THREE.Vector3(0, 0, 0), 28, 800)
+      followActiveRef.current = false
+      return
+    }
+    const mesh = meshesRef.current.find(m => (m.userData as any).id === selectedId)
+    if (mesh) {
+      smoothFocus(mesh.position, 10, 800)
+      const k = (mesh.userData as any)?.kind
+      followActiveRef.current = k === 'Pod' || k === 'Container'
+      onPosRef.current?.([mesh.position.x, mesh.position.y, mesh.position.z])
+    }
+  }, [selectedId])
 
   useEffect(() => {
     // Layout: solar systems

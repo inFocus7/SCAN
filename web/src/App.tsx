@@ -45,6 +45,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [paletteIdx, setPaletteIdx] = useState(0)
   const [grain, setGrain] = useState(true)
+  const [selectedPos, setSelectedPos] = useState<[number, number, number] | null>(null)
   return (
     <div style={{ padding: 16, position: 'relative' }}>
       <GrainOverlay enabled={grain} />
@@ -61,7 +62,7 @@ export default function App() {
         <div style={{ opacity: 0.8, fontSize: 12 }}>Backend: <span style={{ color: 'var(--accent-2)' }}>{health}</span></div>
       </div>
       <div style={{ border: '2px solid var(--accent)' }} >
-        <Scene snapshot={snapshot} selectedId={selectedId} onSelect={setSelectedId} onHover={(info, p) => {
+        <Scene snapshot={snapshot} selectedId={selectedId} onSelect={setSelectedId} onSelectedPosition={setSelectedPos} onHover={(info, p) => {
           if (!info) { setHover(null); return }
           const text = `${info.kind || ''} ${info.ns ? info.ns + '/' : ''}${info.name || info.id}`.trim()
           setHover({ text, x: p.x, y: p.y })
@@ -73,10 +74,14 @@ export default function App() {
           {!selectedId ? (
             <div style={{ opacity: 0.8, fontSize: 12 }}>Click a resource to select. Keys: R reset camera, F focus selection, G grain overlay.</div>
           ) : (
-            <div style={{ wordBreak: 'break-word', fontSize: 12 }}>{selectedId}</div>
+            <div style={{ wordBreak: 'break-word', fontSize: 12 }}>
+              {selectedId}
+              {selectedPos && <div style={{ marginTop: 6, opacity: 0.8 }}>Location: [{selectedPos.map(n => n.toFixed(1)).join(', ')}]</div>}
+              {selectedId && snapshot && (() => { const n = snapshot.nodes.find(x => x.id === selectedId); return n?.ns ? <div>Namespace: {n.ns}</div> : null })()}
+            </div>
           )}
         </div>
-        <DetailsPanel snapshot={snapshot} selectedId={selectedId} />
+        <DetailsPanel snapshot={snapshot} selectedId={selectedId} onFocus={setSelectedId} />
       </div>
       {hover && (
         <div style={{ position: 'fixed', left: hover.x + 12, top: hover.y + 12, background: 'var(--surface)', color: 'var(--text)', padding: '6px 8px', border: '1px solid var(--accent)', boxShadow: '0 0 0 1px var(--grid) inset', pointerEvents: 'none', fontSize: 12 }}>

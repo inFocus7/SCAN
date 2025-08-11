@@ -45,6 +45,35 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: ui-mon
   padding: 6px 10px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
+.btn:hover { transform: translateY(-1px); box-shadow: 0 0 0 1px var(--grid) inset; }
+
+.chip-back {
+  background: var(--surface);
+  color: var(--accent-2);
+  border: none;
+  padding: 4px 6px;
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.chip-back:hover { 
+  transform: translateY(-1px); 
+  box-shadow: 0 0 0 1px var(--grid) inset; 
+  background: var(--accent);
+  color: var(--text);
+}
+
+.item-box {
+  border: 1px solid var(--accent);
+  padding: 6px;
+  margin-bottom: 6px;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.item-box:hover { transform: translateY(-1px); box-shadow: 0 0 0 1px var(--grid) inset; }
 
 
