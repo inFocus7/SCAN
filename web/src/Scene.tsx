@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import type { Snapshot } from './types'
 
 type HoverInfo = { id: string; name?: string; kind?: string; ns?: string; phase?: string }
@@ -14,7 +18,10 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId, onSelec
   const raycaster = useMemo(() => new THREE.Raycaster(), [])
   const mouse = useMemo(() => new THREE.Vector2(), [])
   const meshesRef = useRef<THREE.Mesh[]>([])
+  const starGlowsRef = useRef<THREE.Mesh[]>([])
   const controlsRef = useRef<any>(null)
+  const composerRef = useRef<EffectComposer | null>(null)
+  const crtPassRef = useRef<ShaderPass | null>(null)
   const onHoverRef = useRef<typeof onHover>()
   const onSelectRef = useRef<typeof onSelect>()
   const selectedRef = useRef<string | null>(null)
@@ -58,6 +65,75 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId, onSelec
     return ((x >>> 0) % 100000) / 100000
   }
 
+  // Simple CRT/pixelation shader
+  const crtShader = useMemo(() => ({
+    uniforms: {
+      tDiffuse: { value: null as any },
+      time: { value: 0 },
+      resolution: { value: new THREE.Vector2(1, 1) },
+      pixelSize: { value: 1.5 },
+      scanlineIntensity: { value: 0.25 },
+      vignetteIntensity: { value: 0.45 },
+      vignetteRadius: { value: 0.85 },
+      colorSteps: { value: 6 },
+      aberration: { value: 0.0015 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      precision highp float;
+      varying vec2 vUv;
+      uniform sampler2D tDiffuse;
+      uniform vec2 resolution;
+      uniform float time;
+      uniform float pixelSize;
+      uniform float scanlineIntensity;
+      uniform float vignetteIntensity;
+      uniform float vignetteRadius;
+      uniform float aberration;
+      uniform float colorSteps;
+
+      // Quantize color to a fixed number of steps
+      vec3 posterize(vec3 color, float steps) {
+        return floor(color * steps) / steps;
+      }
+
+      void main() {
+        // Pixelation (in screen space)
+        vec2 uv = vUv;
+        vec2 px = pixelSize / resolution; // pixel size in UV
+        uv = floor(uv / px) * px + px * 0.5;
+
+        // Slight chromatic aberration
+        vec2 off = vec2(aberration);
+        float r = texture2D(tDiffuse, uv + off).r;
+        float g = texture2D(tDiffuse, uv).g;
+        float b = texture2D(tDiffuse, uv - off).b;
+        vec3 col = vec3(r, g, b);
+
+        // Scanlines
+        float scan = sin((vUv.y + time * 0.5) * resolution.y * 3.14159);
+        col *= 1.0 - scanlineIntensity * (0.5 + 0.5 * scan);
+
+        // Vignette
+        vec2 centered = vUv * 2.0 - 1.0;
+        float dist = length(centered);
+        float vig = smoothstep(vignetteRadius, 1.2, dist);
+        col *= mix(1.0, 1.0 - vignetteIntensity, vig);
+
+        // Color depth reduction
+        col = posterize(col, colorSteps);
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  }), [])
+
   useEffect(() => {
     if (!mountRef.current) return
     const mount = mountRef.current
@@ -70,13 +146,32 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId, onSelec
 
     renderer.setSize(width, height)
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = THREE.BasicShadowMap
     mount.appendChild(renderer.domElement)
 
+    // Postprocessing pipeline
+    const composer = new EffectComposer(renderer)
+    composer.setSize(width, height)
+    const renderPass = new RenderPass(scene, camera)
+    composer.addPass(renderPass)
+    // Bloom for blobby/merging glow
+    const bloomStrength = 1.02
+    const bloomRadius = 0.12
+    const bloomThreshold = 0.16
+    const bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), bloomStrength, bloomRadius, bloomThreshold)
+    composer.addPass(bloomPass)
+    // CRT pass after bloom
+    const crtPass = new ShaderPass(new THREE.ShaderMaterial(crtShader))
+    ;(crtPass.material.uniforms.resolution.value as THREE.Vector2).set(width, height)
+    ;(crtPass.material.uniforms.pixelSize.value as number) = Math.max(1.2, 2.0 / Math.max(1.0, window.devicePixelRatio))
+    composer.addPass(crtPass)
+    composerRef.current = composer
+    crtPassRef.current = crtPass
+
     // Lights
-    scene.add(new THREE.AmbientLight(0xffffff, 0.7))
-    const dir = new THREE.DirectionalLight(0xffffff, 0.5)
-    dir.position.set(10, 20, 10)
-    scene.add(dir)
+    scene.add(new THREE.AmbientLight(0xffffff, 0.4))
+    scene.add(new THREE.HemisphereLight(0xffeebb, 0x223344, 0.28))
 
     // Starfield background
     const starsGeom = new THREE.BufferGeometry()
@@ -113,7 +208,12 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId, onSelec
           onPosRef.current?.([target.x, target.y, target.z])
         }
       }
-      renderer.render(scene, camera)
+      // update crt time
+      const pass = crtPassRef.current as any
+      if (pass && pass.material && pass.material.uniforms && pass.material.uniforms.time) {
+        pass.material.uniforms.time.value = performance.now() * 0.001
+      }
+      composerRef.current?.render()
       requestAnimationFrame(animate)
     }
     animate()
@@ -124,6 +224,11 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId, onSelec
       camera.aspect = w / h
       camera.updateProjectionMatrix()
       renderer.setSize(w, h)
+      composerRef.current?.setSize(w, h)
+      const pass = crtPassRef.current as any
+      if (pass && pass.material && pass.material.uniforms && pass.material.uniforms.resolution) {
+        pass.material.uniforms.resolution.value.set(w, h)
+      }
     }
     const onMouseMove = (ev: MouseEvent) => {
       const rect = renderer.domElement.getBoundingClientRect()
@@ -195,6 +300,7 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId, onSelec
       renderer.domElement.removeEventListener('dblclick', onClick)
       window.removeEventListener('keydown', onKey)
       mount.removeChild(renderer.domElement)
+      composerRef.current?.dispose?.()
       renderer.dispose()
     }
   }, [camera, renderer, scene, mouse, raycaster])
@@ -222,6 +328,8 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId, onSelec
     // Remove previous node meshes
     meshesRef.current.forEach(m => scene.remove(m))
     meshesRef.current = []
+    starGlowsRef.current.forEach(g => scene.remove(g))
+    starGlowsRef.current = []
 
     // Index by owner (Deployment: star; Pods: planets)
     const owners = new Map<string, { star?: THREE.Mesh, planets: THREE.Mesh[] }>()
@@ -258,23 +366,56 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId, onSelec
 
     // Place stars using a golden-angle spiral for consistent spacing
     const phi = Math.PI * (3 - Math.sqrt(5)) // ~2.399963
-    const arm = 14 // radial spacing factor
+    const arm = 36 // increased spacing for larger stars
     deployments.forEach((n, i) => {
       const mem01 = scale01(n.metrics?.mem_mb ?? 0, minMem, maxMem)
-      const starSize = 1.0 + mem01 * 1.0 // 1.0 .. 2.0
+      const starSize = (1.0 + mem01 * 1.0) * 5.0 // ~5x larger stars
       const geom = new THREE.SphereGeometry(starSize, 24, 24)
-      const mat = new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xffc300, emissiveIntensity: 0.5 })
+      const mat = new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xffc300, emissiveIntensity: 1.0 })
       const star = new THREE.Mesh(geom, mat)
+      star.castShadow = false
+      star.receiveShadow = false
       const r = arm * Math.sqrt(i + 1)
       const ang = i * phi
       const x = r * Math.cos(ang)
       const z = r * Math.sin(ang)
       const y = (rand01(hash32(n.id), 7) - 0.5) * 1.5
       star.position.set(x, y, z)
-      star.userData = { id: n.id, name: n.name, kind: n.kind, ns: n.ns, baseColor: 0xffe066 }
+      star.userData = { id: n.id, name: n.name, kind: n.kind, ns: n.ns, baseColor: 0xffe066, starSize }
+      // Add a point light to act as the sun for this deployment
+      const sunLight = new THREE.PointLight(0xfff1c0, 3.2 + mem01 * 1.6, 120 + mem01 * 60, 0.8)
+      sunLight.castShadow = true
+      sunLight.shadow.mapSize.set(4096, 4096)
+      sunLight.shadow.bias = -0.0002
+      sunLight.shadow.camera.near = 0.1
+      sunLight.shadow.camera.far = 160
+      star.add(sunLight)
       scene.add(star)
       meshesRef.current.push(star)
       owners.set(n.id, { star, planets: [] })
+
+      // Soft pulsating glow around the star
+      const glowScaleBase = 1.5 // base radius factor relative to star size
+      const glowGeom = new THREE.SphereGeometry(starSize * glowScaleBase, 16, 16)
+      const glowMat = new THREE.MeshBasicMaterial({
+        color: 0xffe6a3,
+        transparent: true,
+        opacity: 0.21,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+      const glow = new THREE.Mesh(glowGeom, glowMat)
+      glow.position.copy(star.position)
+      const phase = rand01(hash32(n.id), 33) * Math.PI * 2
+      const speed = 0.2 + rand01(hash32(n.id), 71) * 0.5 // 0.2..0.7 Hz
+      ;(glow.userData as any).isStarGlow = true
+      ;(glow.userData as any).baseScale = 1.0
+      ;(glow.userData as any).amplitude = 0.18
+      ;(glow.userData as any).phase = phase
+      ;(glow.userData as any).speed = speed
+      ;(glow.userData as any).opacityBase = 0.21
+      scene.add(glow)
+      starGlowsRef.current.push(glow)
     })
 
     // Create planets (Pods) orbiting their owner star, otherwise place in a default ring
@@ -283,21 +424,26 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId, onSelec
     for (const n of snapshot.nodes) {
       if (n.kind !== 'Pod') continue
       const mem01 = scale01(n.metrics?.mem_mb ?? 0, minMem, maxMem)
-      const planetRadius = 0.35 + mem01 * 0.5 // 0.35 .. 0.85
+      const planetRadiusBase = 0.35 + mem01 * 0.5 // original baseline
+      const planetRadius = planetRadiusBase * 3.0 // 3x larger planets
       const planetGeom = new THREE.SphereGeometry(planetRadius, 22, 22)
       const planetMat = new THREE.MeshStandardMaterial({ color: 0x71c7ec })
       const planet = new THREE.Mesh(planetGeom, planetMat)
+      planet.castShadow = true
+      planet.receiveShadow = true
       planet.userData = { id: n.id, name: n.name, kind: n.kind, ns: n.ns, baseColor: 0x71c7ec }
       let center = defaultCenter
       const h = hash32(n.id)
       const owner = n.ownerId ? owners.get(n.ownerId) : undefined
-      let radius = 2.5
+      let radius = 4.0
       // If multiple pods share same owner, space them across concentric orbits by index
       if (owner?.star && n.ownerId) {
         const siblings = podsByOwner.get(n.ownerId as string) as any[] | undefined
         const idx = siblings ? siblings.findIndex(p => p.id === n.id) : 0
         const band = 1 + (idx % 3) // up to 3 rings
-        radius = 2.0 + band * 1.2 + planetRadius
+        const ownerStarSize = ((owner.star.userData as any)?.starSize ?? 5.0) as number
+        // Space orbits proportional to star and planet size
+        radius = ownerStarSize + 4.0 + band * (2.5 + planetRadius * 0.9) + planetRadius
         center = owner.star.position
         const theta = (idx / Math.max(siblings?.length || 1, 1)) * Math.PI * 2
         planet.position.set(center.x + Math.cos(theta) * radius, center.y, center.z + Math.sin(theta) * radius)
@@ -314,13 +460,18 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId, onSelec
       const containers = n.containers || []
       for (let i = 0; i < containers.length; i++) {
         const c = containers[i]
-        const moonSize = Math.max(0.12, planetRadius * 0.35)
+        const moonSizeBase = Math.max(0.12, planetRadiusBase * 0.35)
+        const moonSize = moonSizeBase * 1.5 // 1.5x larger moons relative to original
         const moon = new THREE.Mesh(new THREE.SphereGeometry(moonSize, 16, 16), new THREE.MeshStandardMaterial({ color: 0x9aa6b2 }))
+        moon.castShadow = true
+        moon.receiveShadow = true
         moon.userData = { id: `${n.id}/c/${c.name}`, name: c.name, kind: 'Container', ns: n.ns, podName: n.name }
-        moon.position.copy(planet.position.clone().add(new THREE.Vector3(0.5 + 0.22 * i + planetRadius * 0.2, 0.1, 0)))
+        const moonOrbitBase = Math.max(1.7, planetRadius * 1.25)
+        const moonOrbit = moonOrbitBase + 0.6 * i
+        moon.position.copy(planet.position.clone().add(new THREE.Vector3(moonOrbit, 0.12, 0)))
         ;(moon as any).isMoon = true
         ;(moon as any).orbitCenter = planet
-        ;(moon as any).orbitRadius = 0.5 + 0.22 * i + planetRadius * 0.2
+        ;(moon as any).orbitRadius = moonOrbit
         ;(moon as any).orbitSpeed = 0.4 + 0.12 * i
         scene.add(moon)
         meshesRef.current.push(moon)
@@ -351,6 +502,16 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId, onSelec
             center.position.y + 0.1 * Math.sin(t * s * 2),
             center.position.z + Math.sin(t * s) * r,
           )
+        }
+      }
+      // Animate star glow pulsation
+      for (const glow of starGlowsRef.current) {
+        const u = glow.userData as any
+        const osc = 1.0 + u.amplitude * Math.sin(t * u.speed * 2.0 * Math.PI + u.phase)
+        glow.scale.setScalar(u.baseScale * osc)
+        const mat = glow.material as THREE.Material & { opacity?: number }
+        if (mat && 'opacity' in mat) {
+          ;(mat as any).opacity = u.opacityBase * (0.9 + 0.1 * (osc - 1.0) / u.amplitude)
         }
       }
       requestAnimationFrame(tick)
