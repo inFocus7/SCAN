@@ -31,6 +31,7 @@ type op struct {
 		UID  string `json:"uid"`
 	} `json:"owner"`
 	Containers []containerSpec `json:"containers"`
+	Metrics    map[string]any  `json:"metrics"`
 }
 
 type containerSpec struct {
@@ -118,7 +119,12 @@ func Start(ctx context.Context, natsURL, clusterId string, st *state.HotState, b
 							Namespace: o.NS,
 							Name:      o.Name,
 							Status:    map[string]any{"phase": o.Phase},
-							Metrics:   map[string]any{},
+							Metrics: func() map[string]any {
+								if o.Metrics != nil {
+									return o.Metrics
+								}
+								return map[string]any{}
+							}(),
 							OwnerID: func() string {
 								if o.Owner.UID != "" {
 									return o.Owner.Kind + ":" + o.Owner.UID

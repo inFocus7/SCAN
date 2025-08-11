@@ -60,11 +60,13 @@ export default function App() {
         </div>
         <div style={{ opacity: 0.8, fontSize: 12 }}>Backend: <span style={{ color: 'var(--accent-2)' }}>{health}</span></div>
       </div>
-      <Scene snapshot={snapshot} selectedId={selectedId} onSelect={setSelectedId} onHover={(info, p) => {
-        if (!info) { setHover(null); return }
-        const text = `${info.kind || ''} ${info.ns ? info.ns + '/' : ''}${info.name || info.id}`.trim()
-        setHover({ text, x: p.x, y: p.y })
-      }} />
+      <div style={{ border: '2px solid var(--accent)' }} >
+        <Scene snapshot={snapshot} selectedId={selectedId} onSelect={setSelectedId} onHover={(info, p) => {
+          if (!info) { setHover(null); return }
+          const text = `${info.kind || ''} ${info.ns ? info.ns + '/' : ''}${info.name || info.id}`.trim()
+          setHover({ text, x: p.x, y: p.y })
+        }} />
+      </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }}>
         <div className="hud hud-grid" style={{ padding: 12 }}>
           <div className="hud-title" style={{ marginBottom: 8 }}>Selection</div>

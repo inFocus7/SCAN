@@ -17,8 +17,29 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId }: { sna
   const controlsRef = useRef<any>(null)
   const onHoverRef = useRef<typeof onHover>()
   const onSelectRef = useRef<typeof onSelect>()
+  const selectedRef = useRef<string | null>(null)
+  const followOffsetRef = useRef<THREE.Vector3 | null>(null)
+  const followActiveRef = useRef<boolean>(false)
   onHoverRef.current = onHover
   onSelectRef.current = onSelect
+  useEffect(() => { selectedRef.current = selectedId ?? null }, [selectedId])
+
+  function smoothFocus(target: THREE.Vector3, distance: number = 10, ms: number = 450) {
+    const startCam = camera.position.clone()
+    const startTar = controlsRef.current?.target.clone() || new THREE.Vector3(0, 0, 0)
+    const dir = new THREE.Vector3().subVectors(startCam, startTar).normalize()
+    const endTar = target.clone()
+    const endCam = target.clone().add(dir.multiplyScalar(distance))
+    const t0 = performance.now()
+    function tick() {
+      const t = Math.min(1, (performance.now() - t0) / ms)
+      const e = 1 - Math.pow(1 - t, 3) // ease-out-cubic
+      camera.position.lerpVectors(startCam, endCam, e)
+      if (controlsRef.current?.target) controlsRef.current.target.lerpVectors(startTar, endTar, e)
+      if (t < 1) requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  }
   // Deterministic helpers so positions don't jump on clicks/updates
   function hash32(str: string): number {
     let h = 2166136261 >>> 0
@@ -80,6 +101,15 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId }: { sna
 
     const animate = () => {
       controls.update()
+      // If following a moving selection (planet/moon), keep camera locked to it
+      if (followActiveRef.current && selectedRef.current) {
+        const mesh = meshesRef.current.find(m => (m.userData as any).id === selectedRef.current)
+        if (mesh) {
+          const target = mesh.position
+          // Keep the tracked object at the center; let the user freely rotate/zoom around it
+          if (controlsRef.current?.target) controlsRef.current.target.lerp(target, 0.35)
+        }
+      }
       renderer.render(scene, camera)
       requestAnimationFrame(animate)
     }
@@ -116,32 +146,50 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId }: { sna
         const first = intersects[0].object as THREE.Mesh
         const info = first.userData as HoverInfo
         onSelectRef.current?.(info.id)
+        // auto focus the camera on select (smooth)
+        smoothFocus(first.position, 10)
+        // enable follow for moving bodies (pods/containers)
+        const k = (first.userData as any)?.kind
+        if (k === 'Pod' || k === 'Container') {
+          followActiveRef.current = true
+        } else {
+          followActiveRef.current = false
+        }
       } else {
         onSelectRef.current?.(null)
+        // reset camera smoothly
+        smoothFocus(new THREE.Vector3(0, 0, 0), 28)
+        followActiveRef.current = false
       }
     }
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === 'r' || ev.key === 'R') {
         camera.position.set(0, 15, 28)
         controlsRef.current?.target.set(0, 0, 0)
+        followActiveRef.current = false
+        followOffsetRef.current = null
       }
-      if ((ev.key === 'f' || ev.key === 'F') && selectedId) {
-        const mesh = meshesRef.current.find(m => (m.userData as any).id === selectedId)
+      if ((ev.key === 'f' || ev.key === 'F') && selectedRef.current) {
+        const mesh = meshesRef.current.find(m => (m.userData as any).id === selectedRef.current)
         if (mesh) {
-          controlsRef.current?.target.copy(mesh.position)
-          const dir = new THREE.Vector3().subVectors(camera.position, controlsRef.current.target).normalize()
-          camera.position.copy(mesh.position.clone().add(dir.multiplyScalar(10)))
+          smoothFocus(mesh.position, 10)
+          const k = (mesh.userData as any)?.kind
+          if (k === 'Pod' || k === 'Container') {
+            followActiveRef.current = true
+          } else {
+            followActiveRef.current = false
+          }
         }
       }
     }
     window.addEventListener('resize', onResize)
     renderer.domElement.addEventListener('mousemove', onMouseMove)
-    renderer.domElement.addEventListener('click', onClick)
+    renderer.domElement.addEventListener('dblclick', onClick)
     window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('resize', onResize)
       renderer.domElement.removeEventListener('mousemove', onMouseMove)
-      renderer.domElement.removeEventListener('click', onClick)
+      renderer.domElement.removeEventListener('dblclick', onClick)
       window.removeEventListener('keydown', onKey)
       mount.removeChild(renderer.domElement)
       renderer.dispose()

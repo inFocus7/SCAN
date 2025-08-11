@@ -4,7 +4,7 @@ export type NodeRecord = {
   ns?: string
   name?: string
   ownerId?: string
-  containers?: { name: string }[]
+  containers?: { name: string; image?: string; cpu_m_req?: number; cpu_m_lim?: number; mem_mb_req?: number; mem_mb_lim?: number }[]
   metrics?: { cpu_m?: number; mem_mb?: number }
 }
 

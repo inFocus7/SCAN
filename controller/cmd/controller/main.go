@@ -114,11 +114,29 @@ func main() {
 					if ns != "" && name != "" {
 						if pm, err := mcli.MetricsV1beta1().PodMetricses(ns).Get(ctx, name, metav1.GetOptions{}); err == nil {
 							var cpu, mem int64
+							byName := map[string]struct{ cpu, mem int64 }{}
 							for _, c := range pm.Containers {
-								cpu += c.Usage.Cpu().MilliValue()
-								mem += c.Usage.Memory().Value() / (1024 * 1024)
+								cu := c.Usage.Cpu().MilliValue()
+								mu := c.Usage.Memory().Value() / (1024 * 1024)
+								cpu += cu
+								mem += mu
+								byName[c.Name] = struct{ cpu, mem int64 }{cpu: cu, mem: mu}
 							}
 							m["metrics"] = map[string]interface{}{"cpu_m": cpu, "mem_mb": mem}
+							// attach per-container used
+							if arr, ok := m["containers"].([]interface{}); ok {
+								for i := range arr {
+									if cm, ok := arr[i].(map[string]interface{}); ok {
+										if n, _ := cm["name"].(string); n != "" {
+											if u, ok2 := byName[n]; ok2 {
+												cm["cpu_m_used"], cm["mem_mb_used"] = u.cpu, u.mem
+												arr[i] = cm
+											}
+										}
+									}
+								}
+								m["containers"] = arr
+							}
 						}
 					}
 				}
