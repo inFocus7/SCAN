@@ -19,6 +19,7 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId, onSelec
   const mouse = useMemo(() => new THREE.Vector2(), [])
   const meshesRef = useRef<THREE.Mesh[]>([])
   const starGlowsRef = useRef<THREE.Mesh[]>([])
+  const orbitRAFRef = useRef<number | null>(null)
   const controlsRef = useRef<any>(null)
   const composerRef = useRef<EffectComposer | null>(null)
   const crtPassRef = useRef<ShaderPass | null>(null)
@@ -325,10 +326,27 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId, onSelec
   useEffect(() => {
     // Layout: solar systems
     if (!snapshot) return
-    // Remove previous node meshes
-    meshesRef.current.forEach(m => scene.remove(m))
+    // Cancel previous per-snapshot animation loop if any
+    if (orbitRAFRef.current !== null) {
+      cancelAnimationFrame(orbitRAFRef.current)
+      orbitRAFRef.current = null
+    }
+    // Remove and dispose previous node meshes and glows
+    meshesRef.current.forEach(m => {
+      scene.remove(m)
+      if (m.geometry) m.geometry.dispose()
+      const mat = m.material as any
+      if (Array.isArray(mat)) mat.forEach((mm: THREE.Material) => mm.dispose())
+      else if (mat && typeof mat.dispose === 'function') mat.dispose()
+    })
     meshesRef.current = []
-    starGlowsRef.current.forEach(g => scene.remove(g))
+    starGlowsRef.current.forEach(g => {
+      scene.remove(g)
+      if (g.geometry) g.geometry.dispose()
+      const mat = g.material as any
+      if (Array.isArray(mat)) mat.forEach((mm: THREE.Material) => mm.dispose())
+      else if (mat && typeof mat.dispose === 'function') mat.dispose()
+    })
     starGlowsRef.current = []
 
     // Index by owner (Deployment: star; Pods: planets)
@@ -516,7 +534,31 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId, onSelec
       }
       requestAnimationFrame(tick)
     }
-    requestAnimationFrame(tick)
+    orbitRAFRef.current = requestAnimationFrame(tick)
+
+    // Cleanup when snapshot changes or component unmounts
+    return () => {
+      if (orbitRAFRef.current !== null) {
+        cancelAnimationFrame(orbitRAFRef.current)
+        orbitRAFRef.current = null
+      }
+      meshesRef.current.forEach(m => {
+        scene.remove(m)
+        if (m.geometry) m.geometry.dispose()
+        const mat = m.material as any
+        if (Array.isArray(mat)) mat.forEach((mm: THREE.Material) => mm.dispose())
+        else if (mat && typeof mat.dispose === 'function') mat.dispose()
+      })
+      meshesRef.current = []
+      starGlowsRef.current.forEach(g => {
+        scene.remove(g)
+        if (g.geometry) g.geometry.dispose()
+        const mat = g.material as any
+        if (Array.isArray(mat)) mat.forEach((mm: THREE.Material) => mm.dispose())
+        else if (mat && typeof mat.dispose === 'function') mat.dispose()
+      })
+      starGlowsRef.current = []
+    }
   }, [snapshot, scene])
 
   // Update highlight without relayout

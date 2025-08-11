@@ -8,14 +8,14 @@ import GrainOverlay from './ui/GrainOverlay'
 import DetailsPanel from './ui/DetailsPanel'
 
 export default function App() {
-  const [health, setHealth] = useState('unknown')
+  const [health, setHealth] = useState('offline')
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
 
   useEffect(() => {
     applyPalette(0)
     fetchHealth()
-      .then(t => setHealth(t))
-      .catch(() => setHealth('unreachable'))
+      .then(t => setHealth(t === 'ok' ? 'online' : t))
+      .catch(() => setHealth('offline'))
 
     fetchSnapshot().then(setSnapshot).catch(() => {})
 

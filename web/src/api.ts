@@ -27,13 +27,67 @@ export function normalizeNode(n: any): NodeRecord {
   }
 }
 
+// Open a resilient websocket stream with exponential backoff and jitter
+// The returned function closes the current socket and disables future retries
 export function openStream(onMsg: (m: StreamMsg) => void): () => void {
   const url = (BACKEND || '').replace(/^http/, 'ws') + '/api/v1/stream'
-  const ws = new WebSocket(url)
-  ws.onmessage = (ev) => {
-    try { onMsg(JSON.parse(ev.data)) } catch {}
+  let socket: WebSocket | null = null
+  let shouldRetry = true
+  let retryCount = 0
+  let retryTimer: number | null = null
+
+  const connect = () => {
+    if (!shouldRetry) return
+    try {
+      socket = new WebSocket(url)
+    } catch {
+      scheduleReconnect()
+      return
+    }
+
+    socket.onopen = () => {
+      retryCount = 0
+    }
+
+    socket.onmessage = (ev) => {
+      try { onMsg(JSON.parse(ev.data)) } catch {}
+    }
+
+    const onend = () => {
+      socket = null
+      if (shouldRetry) scheduleReconnect()
+    }
+
+    socket.onerror = onend
+    socket.onclose = onend
   }
-  return () => ws.close()
+
+  const scheduleReconnect = () => {
+    if (!shouldRetry) return
+    if (retryTimer !== null) return
+    const base = Math.min(30000, 1000 * Math.pow(2, retryCount))
+    const jitter = Math.random() * 300
+    const delay = Math.max(500, base + jitter)
+    retryCount += 1
+    retryTimer = window.setTimeout(() => {
+      retryTimer = null
+      connect()
+    }, delay) as unknown as number
+  }
+
+  connect()
+
+  return () => {
+    shouldRetry = false
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer as unknown as number)
+      retryTimer = null
+    }
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      socket.close()
+    }
+    socket = null
+  }
 }
 
 export async function fetchHealth(): Promise<string> {
