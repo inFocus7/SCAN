@@ -20,8 +20,9 @@ function StatBar({ label, used01, req01, hide }: { label: string; used01?: numbe
 
 export default function DetailsPanel({ snapshot, selectedId, onFocus }: { snapshot: Snapshot | null; selectedId: string | null; onFocus?: (id: string | null) => void }) {
   if (!snapshot) return null
+  const isNamespaceSel = !!selectedId && selectedId.startsWith('ns:')
   const isContainerId = !!selectedId?.includes('/c/')
-  const node = selectedId ? snapshot.nodes.find(n => n.id === (isContainerId ? selectedId.split('/c/')[0] : selectedId)) : undefined
+  const node = !isNamespaceSel && selectedId ? snapshot.nodes.find(n => n.id === (isContainerId ? selectedId.split('/c/')[0] : selectedId)) : undefined
 
   const children: NodeRecord[] = node ? snapshot.nodes.filter(n => n.ownerId === node.id) : []
   let cpuUsed = node?.metrics?.cpu_m ?? 0
@@ -72,11 +73,52 @@ export default function DetailsPanel({ snapshot, selectedId, onFocus }: { snapsh
     )
   }
 
+  if (isNamespaceSel) {
+    const ns = selectedId!.slice(3)
+    const nodesInNs = snapshot.nodes.filter(n => (n.ns || 'default') === ns)
+    const deployments = nodesInNs.filter(n => n.kind === 'Deployment')
+    const countsByKind = new Map<string, number>()
+    for (const n of nodesInNs) countsByKind.set(n.kind, (countsByKind.get(n.kind) || 0) + 1)
+    return (
+      <div className="hud" style={{ padding: 12 }}>
+        <div style={{ marginBottom: 8 }}><button className="chip-back" onClick={() => onFocus?.(null)}>&larr; Cluster Overview</button></div>
+        <div className="hud-title" style={{ marginBottom: 8 }}>Namespace {ns}</div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div className="hud-grid" style={{ padding: 8, border: '1px solid var(--accent)' }}>
+            <div className="hud-title" style={{ marginBottom: 6 }}>Kinds</div>
+            {[...countsByKind.entries()].map(([k, v]) => (
+              <div key={k} style={{ fontSize: 12, borderBottom: '1px solid var(--grid)', padding: '4px 0' }}>{k}: {v}</div>
+            ))}
+          </div>
+          <div className="hud-grid" style={{ padding: 8, border: '1px solid var(--accent)' }}>
+            <div className="hud-title" style={{ marginBottom: 6 }}>Deployments</div>
+            {deployments.length === 0 && <div style={{ fontSize: 12, opacity: 0.7 }}>None</div>}
+            {deployments.map(d => (
+              <div key={d.id} className="item-box" onClick={() => onFocus?.(d.id)}>
+                <div style={{ fontSize: 12 }}>{d.name}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   if (node) return (
     <div className="hud" style={{ padding: 12 }}>
-      {node.ownerId && <div style={{ marginBottom: 8 }}><button className="chip-back" onClick={() => onFocus?.(node.ownerId!)}>&larr; Parent</button></div>}
-      {!node.ownerId && <div style={{ marginBottom: 8 }}><button className="chip-back" onClick={() => onFocus?.(null)}>&larr; Cluster Overview</button></div>}
-      <div className="hud-title" style={{ marginBottom: 8 }}>{node.kind} {node.name}</div>
+      {node.kind === 'Deployment' ? (
+        <div style={{ marginBottom: 8 }}><button className="chip-back" onClick={() => onFocus?.(`ns:${node.ns || 'default'}`)}>&larr; Namespace</button></div>
+      ) : node.ownerId ? (
+        <div style={{ marginBottom: 8 }}><button className="chip-back" onClick={() => onFocus?.(node.ownerId!)}>&larr; Parent</button></div>
+      ) : (
+        <div style={{ marginBottom: 8 }}><button className="chip-back" onClick={() => onFocus?.(null)}>&larr; Cluster Overview</button></div>
+      )}
+      <div className="hud-title" style={{ marginBottom: 8 }}>
+        {node.kind} {node.name}
+        {typeof node.phase === 'string' && node.phase.trim() !== '' && (
+          <span style={{ fontSize: 12, marginLeft: 6, color: 'var(--accent-2)' }}>({node.phase})</span>
+        )}
+      </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { fetchSnapshot, openStream, fetchHealth } from './api'
+import { useEffect, useRef, useState } from 'react'
+import { fetchSnapshot, openStream, fetchHealth, normalizeNode } from './api'
 import type { Snapshot, StreamMsg } from './types'
 import Scene from './Scene'
 import './index.css'
@@ -19,26 +19,59 @@ export default function App() {
 
     fetchSnapshot().then(setSnapshot).catch(() => {})
 
+    const refreshTimer = { current: null as number | null }
+    const scheduleHydrate = () => {
+      if (refreshTimer.current !== null) return
+      refreshTimer.current = window.setTimeout(() => {
+        refreshTimer.current = null
+        fetchSnapshot().then(s => setSnapshot(s)).catch(() => {})
+      }, 300) as unknown as number
+    }
+
     const close = openStream((m: StreamMsg) => {
       if (!m?.ops || m.ops.length === 0) return
       setSnapshot(prev => {
         if (!prev) return prev
-        let nodes = [...prev.nodes]
-        for (const op of m.ops) {
-          if (op.op === 'upsert' && op.id) {
-            // ensure node exists in snapshot
-            const idx = nodes.findIndex(n => n.id === op.id)
-            if (idx === -1) nodes.push({ id: op.id, kind: op.id.split(':')[0] })
-          } else if (op.op === 'delete' && op.id) {
-            nodes = nodes.filter(n => n.id !== op.id)
+        const idToNode = new Map(prev.nodes.map(n => [n.id, { ...n }]))
+        for (const op of m.ops as any[]) {
+          if (op.op === 'upsert') {
+            const id = op.id as string | undefined
+            if (!id) continue
+            // Merge any provided fields; if minimal, create placeholder
+            const existing = idToNode.get(id) || { id, kind: String(id).split(':')[0] }
+            const maybeNode = ('kind' in op || 'name' in op || 'ns' in op || 'owner_id' in op || 'metrics' in op)
+              ? normalizeNode({
+                  id,
+                  kind: op.kind || existing.kind,
+                  ns: op.ns ?? op.namespace ?? existing.ns,
+                  name: op.name ?? existing.name,
+                  ownerId: op.ownerId ?? op.owner_id ?? existing.ownerId,
+                  containers: op.containers ?? existing.containers,
+                  metrics: op.metrics ?? existing.metrics,
+                })
+              : existing
+            idToNode.set(id, { ...existing, ...maybeNode })
+          } else if (op.op === 'delete') {
+            const id = op.id as string | undefined
+            if (!id) continue
+            idToNode.delete(id)
           }
         }
+        // Note: keep order stable by id to help deterministic layouts
+        const nodes = Array.from(idToNode.values()).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
         return { ...prev, seq: m.seq, nodes }
       })
+      // Hydrate once after burst of upserts to fill in any missing fields
+      scheduleHydrate()
     })
     const onKey = (e: KeyboardEvent) => { if (e.key.toLowerCase() === 'g') setGrain(g => !g) }
     window.addEventListener('keydown', onKey)
-    return () => { window.removeEventListener('keydown', onKey); close() }
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      close()
+      const t = (refreshTimer.current as unknown as number) || null
+      if (t) clearTimeout(t)
+    }
   }, [])
 
   const [hover, setHover] = useState<{ text: string; x: number; y: number } | null>(null)
@@ -46,6 +79,7 @@ export default function App() {
   const [paletteIdx, setPaletteIdx] = useState(0)
   const [grain, setGrain] = useState(true)
   const [selectedPos, setSelectedPos] = useState<[number, number, number] | null>(null)
+  const [fps, setFps] = useState<number | null>(null)
   return (
     <div style={{ padding: 16, position: 'relative' }}>
       <GrainOverlay enabled={grain} />
@@ -62,7 +96,7 @@ export default function App() {
         <div style={{ opacity: 0.8, fontSize: 12 }}>Backend: <span style={{ color: 'var(--accent-2)' }}>{health}</span></div>
       </div>
       <div style={{ border: '2px solid var(--accent)' }} >
-        <Scene snapshot={snapshot} selectedId={selectedId} onSelect={setSelectedId} onSelectedPosition={setSelectedPos} onHover={(info, p) => {
+        <Scene snapshot={snapshot} selectedId={selectedId} onSelect={setSelectedId} onSelectedPosition={setSelectedPos} onFPS={setFps} onHover={(info, p) => {
           if (!info) { setHover(null); return }
           const text = `${info.kind || ''} ${info.ns ? info.ns + '/' : ''}${info.name || info.id}`.trim()
           setHover({ text, x: p.x, y: p.y })
@@ -87,6 +121,9 @@ export default function App() {
         <div style={{ position: 'fixed', left: hover.x + 12, top: hover.y + 12, background: 'var(--surface)', color: 'var(--text)', padding: '6px 8px', border: '1px solid var(--accent)', boxShadow: '0 0 0 1px var(--grid) inset', pointerEvents: 'none', fontSize: 12 }}>
           {hover.text}
         </div>
+      )}
+      {fps !== null && (
+        <div style={{ position: 'fixed', right: 16, bottom: 16, background: 'var(--surface)', color: 'var(--text)', padding: '6px 8px', border: '1px solid var(--accent)', boxShadow: '0 0 0 1px var(--grid) inset', fontSize: 12 }}>FPS: {fps}</div>
       )}
     </div>
   )

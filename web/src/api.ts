@@ -14,12 +14,24 @@ export async function fetchSnapshot(): Promise<Snapshot> {
 }
 
 export function normalizeNode(n: any): NodeRecord {
+  // Derive a safe string phase
+  let phase: string | undefined
+  const rawPhase = typeof n?.phase === 'string' ? n.phase
+    : (typeof n?.status === 'string' ? n.status
+      : (typeof n?.status?.phase === 'string' ? n.status.phase : undefined))
+  const isTerminating = !!(n?.terminating || n?.deletionTimestamp || n?.metadata?.deletionTimestamp)
+  if (isTerminating) phase = 'Terminating'
+  else if (typeof rawPhase === 'string' && rawPhase.trim().length > 0) phase = rawPhase
+  // Map common kube reasons to normalized tags (optional)
+  if (phase && /crashloopbackoff/i.test(phase)) phase = 'CrashLoopBackOff'
+
   return {
     id: n.id,
     kind: n.kind,
     ns: n.ns ?? n.namespace,
     name: n.name,
     ownerId: n.ownerId ?? n.owner_id,
+    phase,
     containers: Array.isArray(n.containers)
       ? n.containers.map((c: any) => ({ name: c.name ?? String(c) }))
       : undefined,

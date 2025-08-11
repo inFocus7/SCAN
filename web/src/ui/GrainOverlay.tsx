@@ -7,45 +7,71 @@ export default function GrainOverlay({ enabled }: { enabled: boolean }) {
     if (!canvas) return
     const ctx = canvas.getContext('2d', { alpha: true })!
 
-    // Create a small noise tile for performance
+    // Create a small noise tile once
     const tile = document.createElement('canvas')
     tile.width = 128
     tile.height = 128
     const tctx = tile.getContext('2d')!
 
-    let raf = 0
     const drawNoiseTile = () => {
       const img = tctx.createImageData(tile.width, tile.height)
       const d = img.data
-      for (let i = 0; i < d.length; i += 4) {
-        // Sparse bright pixels for subtle grain
-        const on = Math.random() < 0.12
-        const v = on ? (180 + ((Math.random() * 75) | 0)) : 0
-        d[i] = v; d[i + 1] = v; d[i + 2] = v; d[i + 3] = on ? 90 : 0
+      const CLUSTER = 2 // medium grain blot size
+      const DENSITY = 0.10 // probability a cluster is drawn
+      for (let y = 0; y < tile.height; y += CLUSTER) {
+        for (let x = 0; x < tile.width; x += CLUSTER) {
+          const on = Math.random() < DENSITY
+          const v = on ? (170 + ((Math.random() * 85) | 0)) : 0
+          const a = on ? 85 : 0
+          if (!on) continue
+          for (let dy = 0; dy < CLUSTER; dy++) {
+            for (let dx = 0; dx < CLUSTER; dx++) {
+              const xi = x + dx; const yi = y + dy
+              if (xi >= tile.width || yi >= tile.height) continue
+              const idx = (yi * tile.width + xi) * 4
+              d[idx] = v; d[idx + 1] = v; d[idx + 2] = v; d[idx + 3] = a
+            }
+          }
+        }
       }
       tctx.putImageData(img, 0, 0)
     }
 
-    const render = () => {
+    let timer: number | null = null
+    const drawFrame = () => {
       const dpr = Math.min(2, window.devicePixelRatio || 1)
       const cssW = canvas.clientWidth || window.innerWidth
       const cssH = canvas.clientHeight || window.innerHeight
-      if (canvas.width !== Math.floor(cssW * dpr) || canvas.height !== Math.floor(cssH * dpr)) {
-        canvas.width = Math.floor(cssW * dpr)
-        canvas.height = Math.floor(cssH * dpr)
+      const w = Math.floor(cssW * dpr)
+      const h = Math.floor(cssH * dpr)
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w
+        canvas.height = h
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       }
-      // update noise tile ~12fps to save CPU
-      if (Math.random() < 0.25) drawNoiseTile()
+      // redraw noise tile each frame (throttled by interval)
+      drawNoiseTile()
       const pattern = ctx.createPattern(tile, 'repeat')!
-      ctx.globalCompositeOperation = 'screen'
-      ctx.globalAlpha = 0.08
+      ctx.globalCompositeOperation = 'source-over'
+      ctx.globalAlpha = 1
+      ctx.clearRect(0, 0, cssW, cssH)
       ctx.fillStyle = pattern
       ctx.fillRect(0, 0, cssW, cssH)
-      raf = requestAnimationFrame(render)
     }
-    if (enabled) raf = requestAnimationFrame(render)
-    return () => cancelAnimationFrame(raf)
+
+    if (enabled) {
+      drawFrame()
+      timer = window.setInterval(drawFrame, 83) as unknown as number // ~12 fps
+    } else {
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+    }
+
+    const onResize = () => drawFrame()
+    window.addEventListener('resize', onResize)
+    return () => {
+      if (timer) clearInterval(timer)
+      window.removeEventListener('resize', onResize)
+    }
   }, [enabled])
 
   return (
