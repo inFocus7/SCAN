@@ -2,6 +2,8 @@ module github.com/you/ksa/controller
 
 go 1.22
 
+require k8s.io/metrics v0.29.4
+
 require (
 	github.com/nats-io/nats.go v1.36.0
 	k8s.io/api v0.29.4

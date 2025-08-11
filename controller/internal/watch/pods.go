@@ -25,7 +25,16 @@ type PodEvent struct {
 	OwnerKind  string
 	OwnerUID   string
 	NodeName   string
-	Containers []string
+	Containers []ContainerInfo
+}
+
+type ContainerInfo struct {
+	Name        string
+	Image       string
+	CpuReqMilli int64
+	CpuLimMilli int64
+	MemReqMB    int64
+	MemLimMB    int64
 }
 
 func StartPodInformer(ctx context.Context, client kubernetes.Interface, onEvent func(PodEvent)) error {
@@ -77,9 +86,22 @@ func toEvent(op string, pod *corev1.Pod) PodEvent {
 		ownerKind = ref.Kind
 		ownerUID = string(ref.UID)
 	}
-	containers := make([]string, 0, len(pod.Spec.Containers))
+	containers := make([]ContainerInfo, 0, len(pod.Spec.Containers))
 	for _, c := range pod.Spec.Containers {
-		containers = append(containers, c.Name)
+		ci := ContainerInfo{Name: c.Name, Image: c.Image}
+		if q, ok := c.Resources.Requests[corev1.ResourceCPU]; ok {
+			ci.CpuReqMilli = q.MilliValue()
+		}
+		if q, ok := c.Resources.Limits[corev1.ResourceCPU]; ok {
+			ci.CpuLimMilli = q.MilliValue()
+		}
+		if q, ok := c.Resources.Requests[corev1.ResourceMemory]; ok {
+			ci.MemReqMB = q.Value() / (1024 * 1024)
+		}
+		if q, ok := c.Resources.Limits[corev1.ResourceMemory]; ok {
+			ci.MemLimMB = q.Value() / (1024 * 1024)
+		}
+		containers = append(containers, ci)
 	}
 	return PodEvent{
 		Op:         op,
@@ -124,7 +146,27 @@ func BatchAndFlush(ctx context.Context, in <-chan PodEvent, flushEvery time.Dura
 				m["nodeName"] = e.NodeName
 			}
 			if len(e.Containers) > 0 {
-				m["containers"] = e.Containers
+				// materialize container resources and aggregate into metrics
+				var cpuReq, cpuLim, memReq, memLim int64
+				out := make([]map[string]interface{}, 0, len(e.Containers))
+				for _, c := range e.Containers {
+					cpuReq += c.CpuReqMilli
+					cpuLim += c.CpuLimMilli
+					memReq += c.MemReqMB
+					memLim += c.MemLimMB
+					out = append(out, map[string]interface{}{
+						"name": c.Name, "image": c.Image,
+						"cpu_m_req": c.CpuReqMilli, "cpu_m_lim": c.CpuLimMilli,
+						"mem_mb_req": c.MemReqMB, "mem_mb_lim": c.MemLimMB,
+					})
+				}
+				m["containers"] = out
+				mm, _ := m["metrics"].(map[string]interface{})
+				if mm == nil {
+					mm = map[string]interface{}{}
+				}
+				mm["cpu_m_req"], mm["cpu_m_lim"], mm["mem_mb_req"], mm["mem_mb_lim"] = cpuReq, cpuLim, memReq, memLim
+				m["metrics"] = mm
 			}
 			buf = append(buf, m)
 			if len(buf) >= max {

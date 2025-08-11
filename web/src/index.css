@@ -1,0 +1,50 @@
+:root {
+  --bg: #0b0a0d;
+  --bg-muted: #121018;
+  --surface: #16131f;
+  --panel: #1f1a2b;
+  --accent: #ff2d55;
+  --accent-2: #ff8db3;
+  --text: #f8eaff;
+  --grid: #ff2d5522;
+}
+
+html, body, #root { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+
+.hud {
+  border: 1px solid var(--accent);
+  background: linear-gradient(180deg, var(--surface), var(--panel));
+  box-shadow: 0 0 0 1px var(--grid) inset, 0 0 12px var(--grid);
+}
+
+.hud-title { color: var(--accent-2); letter-spacing: 0.08em; text-transform: uppercase; font-weight: 700; }
+.hud-grid {
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* subtle animated grain fallback using CSS */
+.grain {
+  background-size: 128px 128px;
+  animation: grainShift 3s steps(3) infinite;
+}
+@keyframes grainShift {
+  0% { transform: translate3d(0,0,0); }
+  20% { transform: translate3d(-10px, 6px, 0); }
+  40% { transform: translate3d(8px, -4px, 0); }
+  60% { transform: translate3d(-6px, -10px, 0); }
+  80% { transform: translate3d(12px, 8px, 0); }
+  100% { transform: translate3d(0,0,0); }
+}
+
+.btn {
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--accent);
+  padding: 6px 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+

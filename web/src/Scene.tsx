@@ -248,7 +248,7 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId }: { sna
         const c = containers[i]
         const moonSize = Math.max(0.12, planetRadius * 0.35)
         const moon = new THREE.Mesh(new THREE.SphereGeometry(moonSize, 16, 16), new THREE.MeshStandardMaterial({ color: 0x9aa6b2 }))
-        moon.userData = { id: `${n.id}/c/${c.name}`, name: c.name, kind: 'Container', ns: n.ns }
+        moon.userData = { id: `${n.id}/c/${c.name}`, name: c.name, kind: 'Container', ns: n.ns, podName: n.name }
         moon.position.copy(planet.position.clone().add(new THREE.Vector3(0.5 + 0.22 * i + planetRadius * 0.2, 0.1, 0)))
         ;(moon as any).isMoon = true
         ;(moon as any).orbitCenter = planet

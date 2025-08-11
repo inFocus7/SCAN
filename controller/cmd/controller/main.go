@@ -9,9 +9,11 @@ import (
 	"syscall"
 	"time"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
+	metricsv "k8s.io/metrics/pkg/client/clientset/versioned"
 
 	"github.com/you/ksa/controller/internal/publisher"
 	"github.com/you/ksa/controller/internal/watch"
@@ -55,6 +57,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to create kube client: %v", err)
 	}
+	mcli, _ := metricsv.NewForConfig(cfg)
 
 	// nats publisher
 	natsURL := os.Getenv("NATS_URL")
@@ -102,6 +105,21 @@ func main() {
 					if nk != kind {
 						m["owner"] = map[string]string{"kind": nk, "uid": nu}
 						ops[i] = m
+					}
+				}
+				// attach best-effort actual pod metrics
+				if mcli != nil && m["kind"] == "Pod" && m["op"] != "delete" {
+					ns, _ := m["ns"].(string)
+					name, _ := m["name"].(string)
+					if ns != "" && name != "" {
+						if pm, err := mcli.MetricsV1beta1().PodMetricses(ns).Get(ctx, name, metav1.GetOptions{}); err == nil {
+							var cpu, mem int64
+							for _, c := range pm.Containers {
+								cpu += c.Usage.Cpu().MilliValue()
+								mem += c.Usage.Memory().Value() / (1024 * 1024)
+							}
+							m["metrics"] = map[string]interface{}{"cpu_m": cpu, "mem_mb": mem}
+						}
 					}
 				}
 			}

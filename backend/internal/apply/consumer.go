@@ -30,7 +30,16 @@ type op struct {
 		Kind string `json:"kind"`
 		UID  string `json:"uid"`
 	} `json:"owner"`
-	Containers []string `json:"containers"`
+	Containers []containerSpec `json:"containers"`
+}
+
+type containerSpec struct {
+	Name     string `json:"name"`
+	Image    string `json:"image"`
+	CpuMReq  int64  `json:"cpu_m_req"`
+	CpuMLim  int64  `json:"cpu_m_lim"`
+	MemMBReq int64  `json:"mem_mb_req"`
+	MemMBLim int64  `json:"mem_mb_lim"`
 }
 
 func Start(ctx context.Context, natsURL, clusterId string, st *state.HotState, bus *wsb.Bus) error {
@@ -93,6 +102,16 @@ func Start(ctx context.Context, natsURL, clusterId string, st *state.HotState, b
 					id := o.Kind + ":" + o.UID
 					switch o.Op {
 					case "upsert":
+						// transform containers to generic maps for snapshot/UI
+						containers := make([]map[string]any, 0, len(o.Containers))
+						for _, c := range o.Containers {
+							containers = append(containers, map[string]any{
+								"name":      c.Name,
+								"image":     c.Image,
+								"cpu_m_req": c.CpuMReq, "cpu_m_lim": c.CpuMLim,
+								"mem_mb_req": c.MemMBReq, "mem_mb_lim": c.MemMBLim,
+							})
+						}
 						st.ApplyUpsert(state.NodeRecord{
 							ID:        id,
 							Kind:      o.Kind,
@@ -106,13 +125,7 @@ func Start(ctx context.Context, natsURL, clusterId string, st *state.HotState, b
 								}
 								return ""
 							}(),
-							Containers: func() []map[string]any {
-								arr := make([]map[string]any, 0, len(o.Containers))
-								for _, c := range o.Containers {
-									arr = append(arr, map[string]any{"name": c})
-								}
-								return arr
-							}(),
+							Containers: containers,
 						})
 						if bus != nil {
 							seq := st.NextSeq()

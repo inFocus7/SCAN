@@ -1,1 +1,1 @@
-{"root":["./src/app.tsx","./src/scene.tsx","./src/api.ts","./src/main.tsx","./src/types.ts"],"version":"5.9.2"}
+{"root":["./src/app.tsx","./src/scene.tsx","./src/api.ts","./src/main.tsx","./src/types.ts","./src/ui/detailspanel.tsx","./src/ui/grainoverlay.tsx","./src/ui/theme.ts"],"version":"5.9.2"}
