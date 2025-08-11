@@ -23,6 +23,7 @@ export function normalizeNode(n: any): NodeRecord {
     containers: Array.isArray(n.containers)
       ? n.containers.map((c: any) => ({ name: c.name ?? String(c) }))
       : undefined,
+    metrics: n.metrics ?? undefined,
   }
 }
 

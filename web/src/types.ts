@@ -5,6 +5,7 @@ export type NodeRecord = {
   name?: string
   ownerId?: string
   containers?: { name: string }[]
+  metrics?: { cpu_m?: number; mem_mb?: number }
 }
 
 export type EdgeRecord = {

@@ -173,11 +173,28 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId }: { sna
       }
     }
 
+    // Compute global metric ranges for relative scaling
+    let minCPU = Infinity, maxCPU = -Infinity, minMem = Infinity, maxMem = -Infinity
+    for (const n of snapshot.nodes) {
+      const cpu = n.metrics?.cpu_m
+      const mem = n.metrics?.mem_mb
+      if (typeof cpu === 'number') { minCPU = Math.min(minCPU, cpu); maxCPU = Math.max(maxCPU, cpu) }
+      if (typeof mem === 'number') { minMem = Math.min(minMem, mem); maxMem = Math.max(maxMem, mem) }
+    }
+    if (!isFinite(minCPU)) { minCPU = 0; maxCPU = 1 }
+    if (!isFinite(minMem)) { minMem = 0; maxMem = 1 }
+    const scale01 = (v: number, min: number, max: number) => {
+      if (max <= min) return 0.5
+      return Math.min(1, Math.max(0, (v - min) / (max - min)))
+    }
+
     // Place stars using a golden-angle spiral for consistent spacing
     const phi = Math.PI * (3 - Math.sqrt(5)) // ~2.399963
     const arm = 14 // radial spacing factor
     deployments.forEach((n, i) => {
-      const geom = new THREE.SphereGeometry(1.2, 24, 24)
+      const mem01 = scale01(n.metrics?.mem_mb ?? 0, minMem, maxMem)
+      const starSize = 1.0 + mem01 * 1.0 // 1.0 .. 2.0
+      const geom = new THREE.SphereGeometry(starSize, 24, 24)
       const mat = new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xffc300, emissiveIntensity: 0.5 })
       const star = new THREE.Mesh(geom, mat)
       const r = arm * Math.sqrt(i + 1)
@@ -197,7 +214,9 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId }: { sna
     const defaultPlanets: THREE.Mesh[] = []
     for (const n of snapshot.nodes) {
       if (n.kind !== 'Pod') continue
-      const planetGeom = new THREE.SphereGeometry(0.5, 22, 22)
+      const mem01 = scale01(n.metrics?.mem_mb ?? 0, minMem, maxMem)
+      const planetRadius = 0.35 + mem01 * 0.5 // 0.35 .. 0.85
+      const planetGeom = new THREE.SphereGeometry(planetRadius, 22, 22)
       const planetMat = new THREE.MeshStandardMaterial({ color: 0x71c7ec })
       const planet = new THREE.Mesh(planetGeom, planetMat)
       planet.userData = { id: n.id, name: n.name, kind: n.kind, ns: n.ns, baseColor: 0x71c7ec }
@@ -210,28 +229,31 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId }: { sna
         const siblings = podsByOwner.get(n.ownerId as string) as any[] | undefined
         const idx = siblings ? siblings.findIndex(p => p.id === n.id) : 0
         const band = 1 + (idx % 3) // up to 3 rings
-        radius = 2.0 + band * 1.2
+        radius = 2.0 + band * 1.2 + planetRadius
         center = owner.star.position
         const theta = (idx / Math.max(siblings?.length || 1, 1)) * Math.PI * 2
         planet.position.set(center.x + Math.cos(theta) * radius, center.y, center.z + Math.sin(theta) * radius)
         ;(planet as any).isPlanet = true
         ;(planet as any).orbitCenter = owner.star // keep reference to star
         ;(planet as any).orbitRadius = radius
-        ;(planet as any).orbitSpeed = 0.15 + (band * 0.05)
+        ;(planet as any).orbitSpeed = 0.1 + scale01(n.metrics?.cpu_m ?? 0, minCPU, maxCPU) * 0.4 + (band * 0.02)
       }
       scene.add(planet)
       meshesRef.current.push(planet)
       if (center === defaultCenter) defaultPlanets.push(planet)
 
-      // Moons based on number of containers
-      const moonCount = Math.min(3, n.containers?.length || 0)
-      for (let i = 0; i < moonCount; i++) {
-        const moon = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), new THREE.MeshStandardMaterial({ color: 0x9aa6b2 }))
-        moon.position.copy(planet.position.clone().add(new THREE.Vector3(0.6 + 0.2 * i, 0.1, 0)))
+      // Moons: one per container (show container name on hover)
+      const containers = n.containers || []
+      for (let i = 0; i < containers.length; i++) {
+        const c = containers[i]
+        const moonSize = Math.max(0.12, planetRadius * 0.35)
+        const moon = new THREE.Mesh(new THREE.SphereGeometry(moonSize, 16, 16), new THREE.MeshStandardMaterial({ color: 0x9aa6b2 }))
+        moon.userData = { id: `${n.id}/c/${c.name}`, name: c.name, kind: 'Container', ns: n.ns }
+        moon.position.copy(planet.position.clone().add(new THREE.Vector3(0.5 + 0.22 * i + planetRadius * 0.2, 0.1, 0)))
         ;(moon as any).isMoon = true
         ;(moon as any).orbitCenter = planet
-        ;(moon as any).orbitRadius = 0.6 + 0.2 * i
-        ;(moon as any).orbitSpeed = 0.6 + 0.2 * i
+        ;(moon as any).orbitRadius = 0.5 + 0.22 * i + planetRadius * 0.2
+        ;(moon as any).orbitSpeed = 0.4 + 0.12 * i
         scene.add(moon)
         meshesRef.current.push(moon)
       }
