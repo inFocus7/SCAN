@@ -15,7 +15,7 @@ export default function App() {
     fetchSnapshot().then(setSnapshot).catch(() => {})
 
     const close = openStream((m: StreamMsg) => {
-      if (!m?.ops) return
+      if (!m?.ops || m.ops.length === 0) return
       setSnapshot(prev => {
         if (!prev) return prev
         let nodes = [...prev.nodes]
@@ -45,13 +45,14 @@ export default function App() {
         const text = `${info.kind || ''} ${info.ns ? info.ns + '/' : ''}${info.name || info.id}`.trim()
         setHover({ text, x: p.x, y: p.y })
       }} />
-      {selectedId && (
-        <div style={{ position: 'absolute', right: 16, top: 80, width: 260, background: 'rgba(22,22,30,0.95)', color: 'white', padding: 12, borderRadius: 6 }}>
-          <div style={{ fontWeight: 600, marginBottom: 8 }}>Selected</div>
+      <div style={{ marginTop: 16, padding: 12, background: '#111827', color: 'white', borderRadius: 6 }}>
+        <div style={{ fontWeight: 600, marginBottom: 8 }}>Selection</div>
+        {!selectedId ? (
+          <div style={{ opacity: 0.8, fontSize: 12 }}>Click a resource to select. Hints: press R to reset camera, F to focus selected.</div>
+        ) : (
           <div style={{ wordBreak: 'break-word', fontSize: 12 }}>{selectedId}</div>
-          <div style={{ marginTop: 8, fontSize: 12, opacity: 0.8 }}>Hints: press R to reset camera, F to focus selected</div>
-        </div>
-      )}
+        )}
+      </div>
       {hover && (
         <div style={{ position: 'fixed', left: hover.x + 12, top: hover.y + 12, background: 'rgba(20,20,30,0.9)', color: 'white', padding: '6px 8px', borderRadius: 4, pointerEvents: 'none', fontSize: 12 }}>
           {hover.text}

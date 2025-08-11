@@ -3,6 +3,8 @@ export type NodeRecord = {
   kind: string
   ns?: string
   name?: string
+  ownerId?: string
+  containers?: { name: string }[]
 }
 
 export type EdgeRecord = {

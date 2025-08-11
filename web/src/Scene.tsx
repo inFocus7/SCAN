@@ -19,6 +19,21 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId }: { sna
   const onSelectRef = useRef<typeof onSelect>()
   onHoverRef.current = onHover
   onSelectRef.current = onSelect
+  // Deterministic helpers so positions don't jump on clicks/updates
+  function hash32(str: string): number {
+    let h = 2166136261 >>> 0
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i)
+      h = Math.imul(h, 16777619) >>> 0
+    }
+    return h >>> 0
+  }
+  function rand01(seed: number, salt: number): number {
+    // xorshift32
+    let x = (seed ^ salt) >>> 0
+    x ^= x << 13; x ^= x >>> 17; x ^= x << 5
+    return ((x >>> 0) % 100000) / 100000
+  }
 
   useEffect(() => {
     if (!mountRef.current) return
@@ -42,10 +57,10 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId }: { sna
 
     // Starfield background
     const starsGeom = new THREE.BufferGeometry()
-    const starCount = 800
+    const starCount = 1200
     const positions = new Float32Array(starCount * 3)
     for (let i = 0; i < starCount * 3; i += 3) {
-      const r = 400
+      const r = 500
       positions[i] = (Math.random() - 0.5) * r
       positions[i + 1] = (Math.random() - 0.5) * r
       positions[i + 2] = (Math.random() - 0.5) * r
@@ -131,42 +146,138 @@ export default function Scene({ snapshot, onHover, onSelect, selectedId }: { sna
       mount.removeChild(renderer.domElement)
       renderer.dispose()
     }
-  }, [camera, renderer, scene, mouse, raycaster, selectedId])
+  }, [camera, renderer, scene, mouse, raycaster])
 
   useEffect(() => {
-    // Layout: galaxy rings by namespace
+    // Layout: solar systems
     if (!snapshot) return
     // Remove previous node meshes
     meshesRef.current.forEach(m => scene.remove(m))
     meshesRef.current = []
 
-    const byNs = new Map<string, number>()
-    for (const n of snapshot.nodes) {
-      byNs.set(n.ns || 'default', (byNs.get(n.ns || 'default') || 0) + 1)
+    // Index by owner (Deployment: star; Pods: planets)
+    const owners = new Map<string, { star?: THREE.Mesh, planets: THREE.Mesh[] }>()
+    const getOwnerGroup = (ownerId: string) => {
+      if (!owners.has(ownerId)) owners.set(ownerId, { planets: [] })
+      return owners.get(ownerId)!
     }
-    const namespaces = Array.from(byNs.keys())
-    const baseRadius = 6
-    namespaces.forEach((ns, ringIndex) => {
-      const count = snapshot.nodes.filter(n => (n.ns || 'default') === ns).length
-      const ringR = baseRadius + ringIndex * 4
-      let k = 0
-      for (const n of snapshot.nodes) {
-        if ((n.ns || 'default') !== ns) continue
-        const angle = (k / Math.max(count, 1)) * Math.PI * 2
-        const x = Math.cos(angle) * ringR
-        const z = Math.sin(angle) * ringR
-        const y = ((ringIndex % 2) - 0.5) * 1.5
-        const geom = new THREE.SphereGeometry(0.6, 24, 24)
-        const mat = new THREE.MeshStandardMaterial({ color: (n.id === selectedId ? 0xffc107 : 0x4c6ef5) })
-        const mesh = new THREE.Mesh(geom, mat)
-        mesh.position.set(x, y, z)
-        mesh.userData = { id: n.id, name: n.name, kind: n.kind, ns: n.ns }
-        scene.add(mesh)
-        meshesRef.current.push(mesh)
-        k++
+
+    // Group pods by owner and list deployments
+    const deployments = snapshot.nodes.filter(n => n.kind === 'Deployment')
+    const podsByOwner = new Map<string, typeof snapshot.nodes>()
+    for (const n of snapshot.nodes) {
+      if (n.kind === 'Pod' && n.ownerId) {
+        const arr = podsByOwner.get(n.ownerId) || []
+        ;(arr as any).push(n)
+        podsByOwner.set(n.ownerId, arr as any)
       }
+    }
+
+    // Place stars using a golden-angle spiral for consistent spacing
+    const phi = Math.PI * (3 - Math.sqrt(5)) // ~2.399963
+    const arm = 14 // radial spacing factor
+    deployments.forEach((n, i) => {
+      const geom = new THREE.SphereGeometry(1.2, 24, 24)
+      const mat = new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xffc300, emissiveIntensity: 0.5 })
+      const star = new THREE.Mesh(geom, mat)
+      const r = arm * Math.sqrt(i + 1)
+      const ang = i * phi
+      const x = r * Math.cos(ang)
+      const z = r * Math.sin(ang)
+      const y = (rand01(hash32(n.id), 7) - 0.5) * 1.5
+      star.position.set(x, y, z)
+      star.userData = { id: n.id, name: n.name, kind: n.kind, ns: n.ns, baseColor: 0xffe066 }
+      scene.add(star)
+      meshesRef.current.push(star)
+      owners.set(n.id, { star, planets: [] })
     })
-  }, [snapshot, scene, selectedId])
+
+    // Create planets (Pods) orbiting their owner star, otherwise place in a default ring
+    const defaultCenter = new THREE.Vector3(0, 0, 0)
+    const defaultPlanets: THREE.Mesh[] = []
+    for (const n of snapshot.nodes) {
+      if (n.kind !== 'Pod') continue
+      const planetGeom = new THREE.SphereGeometry(0.5, 22, 22)
+      const planetMat = new THREE.MeshStandardMaterial({ color: 0x71c7ec })
+      const planet = new THREE.Mesh(planetGeom, planetMat)
+      planet.userData = { id: n.id, name: n.name, kind: n.kind, ns: n.ns, baseColor: 0x71c7ec }
+      let center = defaultCenter
+      const h = hash32(n.id)
+      const owner = n.ownerId ? owners.get(n.ownerId) : undefined
+      let radius = 2.5
+      // If multiple pods share same owner, space them across concentric orbits by index
+      if (owner?.star && n.ownerId) {
+        const siblings = podsByOwner.get(n.ownerId as string) as any[] | undefined
+        const idx = siblings ? siblings.findIndex(p => p.id === n.id) : 0
+        const band = 1 + (idx % 3) // up to 3 rings
+        radius = 2.0 + band * 1.2
+        center = owner.star.position
+        const theta = (idx / Math.max(siblings?.length || 1, 1)) * Math.PI * 2
+        planet.position.set(center.x + Math.cos(theta) * radius, center.y, center.z + Math.sin(theta) * radius)
+        ;(planet as any).isPlanet = true
+        ;(planet as any).orbitCenter = owner.star // keep reference to star
+        ;(planet as any).orbitRadius = radius
+        ;(planet as any).orbitSpeed = 0.15 + (band * 0.05)
+      }
+      scene.add(planet)
+      meshesRef.current.push(planet)
+      if (center === defaultCenter) defaultPlanets.push(planet)
+
+      // Moons based on number of containers
+      const moonCount = Math.min(3, n.containers?.length || 0)
+      for (let i = 0; i < moonCount; i++) {
+        const moon = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), new THREE.MeshStandardMaterial({ color: 0x9aa6b2 }))
+        moon.position.copy(planet.position.clone().add(new THREE.Vector3(0.6 + 0.2 * i, 0.1, 0)))
+        ;(moon as any).isMoon = true
+        ;(moon as any).orbitCenter = planet
+        ;(moon as any).orbitRadius = 0.6 + 0.2 * i
+        ;(moon as any).orbitSpeed = 0.6 + 0.2 * i
+        scene.add(moon)
+        meshesRef.current.push(moon)
+      }
+    }
+
+    // Simple animation for planets and moons
+    const start = performance.now()
+    const tick = () => {
+      const t = (performance.now() - start) / 1000
+      for (const obj of meshesRef.current) {
+        if ((obj as any).isPlanet) {
+          const centerStar = (obj as any).orbitCenter as THREE.Mesh
+          const r = (obj as any).orbitRadius as number
+          const s = (obj as any).orbitSpeed as number
+          obj.position.set(
+            centerStar.position.x + Math.cos(t * s) * r,
+            centerStar.position.y,
+            centerStar.position.z + Math.sin(t * s) * r,
+          )
+        }
+        if ((obj as any).isMoon) {
+          const center = (obj as any).orbitCenter as THREE.Mesh
+          const r = (obj as any).orbitRadius as number
+          const s = (obj as any).orbitSpeed as number
+          obj.position.set(
+            center.position.x + Math.cos(t * s) * r,
+            center.position.y + 0.1 * Math.sin(t * s * 2),
+            center.position.z + Math.sin(t * s) * r,
+          )
+        }
+      }
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  }, [snapshot, scene])
+
+  // Update highlight without relayout
+  useEffect(() => {
+    meshesRef.current.forEach(m => {
+      const mat = (m.material as THREE.MeshStandardMaterial)
+      if (!mat) return
+      const base = (m.userData?.baseColor as number) || (m.userData?.kind === 'Deployment' ? 0xffe066 : 0x71c7ec)
+      if (selectedId && m.userData?.id === selectedId) mat.color.setHex(0xffc107)
+      else mat.color.setHex(base)
+    })
+  }, [selectedId])
 
   return <div ref={mountRef} style={{ width: '100%', height: 500 }} />
 }

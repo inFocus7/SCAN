@@ -15,16 +15,17 @@ import (
 )
 
 type PodEvent struct {
-	Op        string
-	Kind      string
-	UID       string
-	RV        string
-	NS        string
-	Name      string
-	Phase     string
-	OwnerKind string
-	OwnerUID  string
-	NodeName  string
+	Op         string
+	Kind       string
+	UID        string
+	RV         string
+	NS         string
+	Name       string
+	Phase      string
+	OwnerKind  string
+	OwnerUID   string
+	NodeName   string
+	Containers []string
 }
 
 func StartPodInformer(ctx context.Context, client kubernetes.Interface, onEvent func(PodEvent)) error {
@@ -76,17 +77,22 @@ func toEvent(op string, pod *corev1.Pod) PodEvent {
 		ownerKind = ref.Kind
 		ownerUID = string(ref.UID)
 	}
+	containers := make([]string, 0, len(pod.Spec.Containers))
+	for _, c := range pod.Spec.Containers {
+		containers = append(containers, c.Name)
+	}
 	return PodEvent{
-		Op:        op,
-		Kind:      "Pod",
-		UID:       string(pod.UID),
-		RV:        pod.ResourceVersion,
-		NS:        pod.Namespace,
-		Name:      pod.Name,
-		Phase:     phase,
-		OwnerKind: ownerKind,
-		OwnerUID:  ownerUID,
-		NodeName:  pod.Spec.NodeName,
+		Op:         op,
+		Kind:       "Pod",
+		UID:        string(pod.UID),
+		RV:         pod.ResourceVersion,
+		NS:         pod.Namespace,
+		Name:       pod.Name,
+		Phase:      phase,
+		OwnerKind:  ownerKind,
+		OwnerUID:   ownerUID,
+		NodeName:   pod.Spec.NodeName,
+		Containers: containers,
 	}
 }
 
@@ -116,6 +122,9 @@ func BatchAndFlush(ctx context.Context, in <-chan PodEvent, flushEvery time.Dura
 			}
 			if e.NodeName != "" {
 				m["nodeName"] = e.NodeName
+			}
+			if len(e.Containers) > 0 {
+				m["containers"] = e.Containers
 			}
 			buf = append(buf, m)
 			if len(buf) >= max {

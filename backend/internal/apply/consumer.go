@@ -26,6 +26,11 @@ type op struct {
 	NS    string `json:"ns"`
 	Name  string `json:"name"`
 	Phase string `json:"phase"`
+	Owner struct {
+		Kind string `json:"kind"`
+		UID  string `json:"uid"`
+	} `json:"owner"`
+	Containers []string `json:"containers"`
 }
 
 func Start(ctx context.Context, natsURL, clusterId string, st *state.HotState, bus *wsb.Bus) error {
@@ -95,6 +100,19 @@ func Start(ctx context.Context, natsURL, clusterId string, st *state.HotState, b
 							Name:      o.Name,
 							Status:    map[string]any{"phase": o.Phase},
 							Metrics:   map[string]any{},
+							OwnerID: func() string {
+								if o.Owner.UID != "" {
+									return o.Owner.Kind + ":" + o.Owner.UID
+								}
+								return ""
+							}(),
+							Containers: func() []map[string]any {
+								arr := make([]map[string]any, 0, len(o.Containers))
+								for _, c := range o.Containers {
+									arr = append(arr, map[string]any{"name": c})
+								}
+								return arr
+							}(),
 						})
 						if bus != nil {
 							seq := st.NextSeq()

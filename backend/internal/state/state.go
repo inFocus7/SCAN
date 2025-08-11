@@ -6,14 +6,15 @@ import (
 )
 
 type NodeRecord struct {
-	ID        string         `json:"id"`
-	Kind      string         `json:"kind"`
-	Namespace string         `json:"ns,omitempty"`
-	Name      string         `json:"name,omitempty"`
-	OwnerID   string         `json:"owner_id,omitempty"`
-	NodeName  string         `json:"node_name,omitempty"`
-	Status    map[string]any `json:"status"`
-	Metrics   map[string]any `json:"metrics"`
+	ID         string           `json:"id"`
+	Kind       string           `json:"kind"`
+	Namespace  string           `json:"ns,omitempty"`
+	Name       string           `json:"name,omitempty"`
+	OwnerID    string           `json:"owner_id,omitempty"`
+	NodeName   string           `json:"node_name,omitempty"`
+	Status     map[string]any   `json:"status"`
+	Metrics    map[string]any   `json:"metrics"`
+	Containers []map[string]any `json:"containers,omitempty"`
 }
 
 type EdgeRecord struct {

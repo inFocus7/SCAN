@@ -75,12 +75,42 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	events := make(chan watch.PodEvent, 1024)
-	if err := watch.StartPodInformer(ctx, client, func(e watch.PodEvent) { events <- e }); err != nil {
+	// Start RS resolver to map ReplicaSet -> Deployment
+	rsr := watch.NewRSResolver()
+	if err := rsr.StartReplicaSetInformer(ctx, client); err != nil {
+		log.Fatalf("failed to start rs informer: %v", err)
+	}
+
+	podEvents := make(chan watch.PodEvent, 1024)
+	if err := watch.StartPodInformer(ctx, client, func(e watch.PodEvent) { podEvents <- e }); err != nil {
 		log.Fatalf("failed to start pod informer: %v", err)
 	}
 
-	go watch.BatchAndFlush(ctx, events, 50*time.Millisecond, 256, func(ops []interface{}) {
+	depEvents := make(chan watch.DeployEvent, 512)
+	if err := watch.StartDeploymentInformer(ctx, client, func(e watch.DeployEvent) { depEvents <- e }); err != nil {
+		log.Fatalf("failed to start deployment informer: %v", err)
+	}
+
+	go watch.BatchAndFlush(ctx, podEvents, 50*time.Millisecond, 256, func(ops []interface{}) {
+		// rewrite owner ReplicaSet to Deployment when possible
+		for i, v := range ops {
+			if m, ok := v.(map[string]interface{}); ok {
+				if o, ok := m["owner"].(map[string]string); ok {
+					kind := o["kind"]
+					uid := o["uid"]
+					nk, nu := rsr.Resolve(kind, uid)
+					if nk != kind {
+						m["owner"] = map[string]string{"kind": nk, "uid": nu}
+						ops[i] = m
+					}
+				}
+			}
+		}
+		if err := pub.PublishDelta(clusterId, ops); err != nil {
+			log.Printf("publish error: %v", err)
+		}
+	})
+	go watch.BatchAndFlushDeploy(ctx, depEvents, 100*time.Millisecond, 128, func(ops []interface{}) {
 		if err := pub.PublishDelta(clusterId, ops); err != nil {
 			log.Printf("publish error: %v", err)
 		}
