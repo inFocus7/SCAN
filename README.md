@@ -30,3 +30,6 @@ See `ksa-v1-design.md` for the full design and roadmap.
 
 TODO:
 - [ ] Change 'ksa' to 'scan: slow cluster atlas navigation'
+- [ ] Fix WS drops. 
+    - don't know what could have caused this, i think it was when the log streaming was implemented, at earliest.
+    - look into the log stream and see if it can affect the rest.
