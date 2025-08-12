@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://ksa.io/schemas/backend-stream.json",
+  "$id": "https://scan.io/schemas/backend-stream.json",
   "type": "object",
   "required": ["seq", "ops"],
   "properties": {

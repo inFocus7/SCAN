@@ -86,7 +86,7 @@ export default function App() {
       <GrainOverlay enabled={grain} />
       <div className="hud" style={{ padding: 12, marginBottom: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div className="hud-title">KSA — Kubernetes Space Agency</div>
+          <div className="hud-title">SCAN — Slow Cluster Atlas Navigator</div>
           <div style={{ display: 'flex', gap: 8 }}>
             <select className="btn" value={paletteIdx} onChange={e => { const i = Number(e.target.value); setPaletteIdx(i); applyPalette(i) }}>
               {palettes.map((p, i) => <option key={p.name} value={i}>{p.name}</option>)}

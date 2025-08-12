@@ -15,12 +15,12 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 	metricsv "k8s.io/metrics/pkg/client/clientset/versioned"
 
-	"github.com/you/ksa/controller/internal/publisher"
-	"github.com/you/ksa/controller/internal/watch"
+	"github.com/infocus7/scan/controller/internal/publisher"
+	"github.com/infocus7/scan/controller/internal/watch"
 )
 
 func main() {
-	log.Println("KSA Controller starting")
+	log.Println("SCAN Controller starting")
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -156,7 +156,7 @@ func main() {
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
-	log.Println("KSA Controller shutting down...")
+	log.Println("SCAN Controller shutting down...")
 
 	ctx2, cancel2 := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel2()

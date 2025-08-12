@@ -11,7 +11,7 @@ import (
 // EnsureStream ensures the KUBE-DELTA stream exists with the correct subject.
 func EnsureStream(ctx context.Context, natsURL string) error {
 	nc, err := nats.Connect(natsURL,
-		nats.Name("ksa-backend"),
+		nats.Name("scan-backend"),
 		nats.MaxReconnects(-1),
 		nats.ReconnectWait(2*time.Second),
 	)
@@ -27,7 +27,7 @@ func EnsureStream(ctx context.Context, natsURL string) error {
 
 	cfg := &nats.StreamConfig{
 		Name:     "KUBE-DELTA",
-		Subjects: []string{"ksa.*.deltas"},
+		Subjects: []string{"scan.*.deltas"},
 		MaxAge:   72 * time.Hour,
 		Storage:  nats.FileStorage,
 		Replicas: 1,

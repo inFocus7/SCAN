@@ -1,12 +1,12 @@
 image:
-  repository: ghcr.io/infocus7/ksa-backend
+  repository: ghcr.io/infocus7/scan-backend
   tag: v0.1.0
   pullPolicy: IfNotPresent
 
 env:
   CLUSTER_ID: "default"
-  NATS_URL: "nats://nats.ksa.svc:4222"
-  PG_DSN: "postgres://postgres:dev@postgres.ksa.svc:5432/postgres?sslmode=disable"
+  NATS_URL: "nats://nats.scan.svc:4222"
+  PG_DSN: "postgres://postgres:dev@postgres.scan.svc:5432/postgres?sslmode=disable"
 
 replicaCount: 1
 

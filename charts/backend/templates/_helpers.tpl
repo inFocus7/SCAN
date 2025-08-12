@@ -1,12 +1,12 @@
-{{- define "ksa-backend.name" -}}
+{{- define "scan-backend.name" -}}
 {{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
-{{- define "ksa-backend.chart" -}}
+{{- define "scan-backend.chart" -}}
 {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- end -}}
 
-{{- define "ksa-backend.fullname" -}}
+{{- define "scan-backend.fullname" -}}
 {{- if .Values.fullnameOverride -}}
 {{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
 {{- else -}}

@@ -1,4 +1,4 @@
-module github.com/you/ksa/backend
+module github.com/infocus7/scan/backend
 
 go 1.22.0
 
