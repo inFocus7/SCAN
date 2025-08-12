@@ -27,3 +27,6 @@ Prereqs: Go 1.22+, Node 20+, Docker.
   ```
 
 See `ksa-v1-design.md` for the full design and roadmap.
+
+TODO:
+- [ ] Change 'ksa' to 'scan: slow cluster atlas navigation'
