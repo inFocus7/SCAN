@@ -1,11 +1,11 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: ksa-web
-  namespace: ksa
+  name: scan-web
+  namespace: scan
 spec:
   selector:
-    app: ksa-web
+    app: scan-web
   ports:
     - port: 80
       targetPort: 80
@@ -14,25 +14,25 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: ksa-web
-  namespace: ksa
+  name: scan-web
+  namespace: scan
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: ksa-web
+      app: scan-web
   template:
     metadata:
       labels:
-        app: ksa-web
+        app: scan-web
     spec:
       containers:
         - name: web
-          image: ghcr.io/infocus7/ksa-web:v0.1.0
+          image: ghcr.io/infocus7/scan-web:v0.1.0
           imagePullPolicy: IfNotPresent
           env:
             - name: VITE_BACKEND_URL
-              value: "http://ksa-backend.ksa.svc"
+              value: "http://scan-backend.scan.svc"
           ports:
             - containerPort: 80
 

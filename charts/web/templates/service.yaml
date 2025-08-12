@@ -1,14 +1,14 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "ksa-web.fullname" . }}
+  name: {{ include "scan-web.fullname" . }}
   labels:
-    app.kubernetes.io/name: {{ include "ksa-web.name" . }}
+    app.kubernetes.io/name: {{ include "scan-web.name" . }}
     app.kubernetes.io/instance: {{ .Release.Name }}
 spec:
   type: {{ .Values.service.type }}
   selector:
-    app.kubernetes.io/name: {{ include "ksa-web.name" . }}
+    app.kubernetes.io/name: {{ include "scan-web.name" . }}
     app.kubernetes.io/instance: {{ .Release.Name }}
   ports:
     - port: {{ .Values.service.port }}

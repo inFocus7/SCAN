@@ -1,14 +1,14 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "ksa-backend.fullname" . }}
+  name: {{ include "scan-backend.fullname" . }}
   labels:
-    app.kubernetes.io/name: {{ include "ksa-backend.name" . }}
+    app.kubernetes.io/name: {{ include "scan-backend.name" . }}
     app.kubernetes.io/instance: {{ .Release.Name }}
 spec:
   type: {{ .Values.service.type }}
   selector:
-    app.kubernetes.io/name: {{ include "ksa-backend.name" . }}
+    app.kubernetes.io/name: {{ include "scan-backend.name" . }}
     app.kubernetes.io/instance: {{ .Release.Name }}
   ports:
     - port: {{ .Values.service.port }}

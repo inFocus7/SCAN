@@ -1,6 +1,6 @@
-# KSA (Kubernetes Space Agency)
+# SCAN (Slow Cluster Atlas Navigator)
 
-KSA is a k9s-like visualizer that renders Kubernetes as a living galaxy. This repo contains the v1 monorepo scaffolding:
+SCAN is a k9s-like visualizer that renders Kubernetes as a living galaxy. This repo contains the v1 monorepo scaffolding:
 
 - `controller` (Go): Watches the K8s API using informers and publishes compact deltas to NATS JetStream.
 - `backend` (Go): Consumes deltas, maintains hot state, snapshots to Postgres, and serves the HTTP/WS API.
@@ -26,12 +26,10 @@ Prereqs: Go 1.22+, Node 20+, Docker.
   cd deploy/dev && docker compose up --build
   ```
 
-See `ksa-v1-design.md` for the full design and roadmap.
-
 run `bash ./scripts/quick-dev.sh` for a quick demo setup.
 
 TODO:
-- [ ] Change 'ksa' to 'scan: slow cluster atlas navigation'
+- [x] Change 'ksa' to 'scan: slow cluster atlas navigation'
 - [ ] Fix WS drops. 
     - don't know what could have caused this, i think it was when the log streaming was implemented, at earliest.
     - look into the log stream and see if it can affect the rest.

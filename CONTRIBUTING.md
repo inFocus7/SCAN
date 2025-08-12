@@ -1,6 +1,6 @@
-# Contributing to KSA
+# Contributing to SCAN
 
-Thanks for helping build KSA (Kubernetes Space Agency)! This guide covers local builds and dev deployment to a Kubernetes cluster.
+Thanks for helping build SCAN (Slow Cluster Atlas Navigator)! This guide covers local builds and dev deployment to a Kubernetes cluster.
 
 ## Prerequisites
 - Go 1.22+
@@ -52,15 +52,15 @@ These manifests are development-only (no persistence/security hardening).
 kubectl apply -f deploy/k8s/namespace.yaml
 kubectl apply -f deploy/k8s/nats.yaml
 kubectl apply -f deploy/k8s/postgres.yaml
-kubectl -n ksa get pods   # wait until Ready
+kubectl -n scan get pods   # wait until Ready
 ```
 
 2) Apply secrets (update values as needed)
 ```sh
 kubectl apply -f deploy/k8s/secrets.example.yaml
 # Uses:
-#  NATS_URL: nats://nats.ksa.svc:4222
-#  PG_DSN:   postgres://postgres:dev@postgres.ksa.svc:5432/postgres?sslmode=disable
+#  NATS_URL: nats://nats.scan.svc:4222
+#  PG_DSN:   postgres://postgres:dev@postgres.scan.svc:5432/postgres?sslmode=disable
 ```
 
 3) Apply apps
@@ -72,15 +72,15 @@ kubectl apply -f deploy/k8s/controller.yaml
 
 4) Verify and test
 ```sh
-kubectl -n ksa get pods,svc
+kubectl -n scan get pods,svc
 # Backend health
-kubectl -n ksa port-forward svc/ksa-backend 8080:80
+kubectl -n scan port-forward svc/scan-backend 8080:80
 curl http://localhost:8080/healthz
 # Web static
-kubectl -n ksa port-forward svc/ksa-web 8081:80
+kubectl -n scan port-forward svc/scan-web 8081:80
 open http://localhost:8081
 # Optional: NATS monitoring
-kubectl -n ksa port-forward svc/nats 8222:8222
+kubectl -n scan port-forward svc/nats 8222:8222
 open http://localhost:8222
 ```
 
@@ -88,9 +88,9 @@ open http://localhost:8222
 If you changed code and bumped `VERSION`:
 - For kind: `make kind-build-and-load` then re-apply Deployments or roll them:
 ```sh
-kubectl -n ksa rollout restart deploy/ksa-backend
-kubectl -n ksa rollout restart deploy/ksa-controller
-kubectl -n ksa rollout restart deploy/ksa-web
+kubectl -n scan rollout restart deploy/scan-backend
+kubectl -n scan rollout restart deploy/scan-controller
+kubectl -n scan rollout restart deploy/scan-web
 ```
 - For remote cluster: push images to your `REPO` and update image tags in manifests if needed, then apply or rollout restart.
 
@@ -108,6 +108,3 @@ kubectl -n ksa rollout restart deploy/ksa-web
 - Dev NATS and Postgres are included for convenience; use operators/charts and persistent storage for real environments.
 - The backend currently ensures the JetStream stream exists. The durable consumer/apply loop is added in a later phase.
 - The renderer is scaffolded and will wire to snapshot/stream in its phase.
-
----
-For more details, see `ksa-v1-design.md`.

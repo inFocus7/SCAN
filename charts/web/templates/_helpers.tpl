@@ -1,12 +1,12 @@
-{{- define "ksa-web.name" -}}
+{{- define "scan-web.name" -}}
 {{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
-{{- define "ksa-web.chart" -}}
+{{- define "scan-web.chart" -}}
 {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- end -}}
 
-{{- define "ksa-web.fullname" -}}
+{{- define "scan-web.fullname" -}}
 {{- if .Values.fullnameOverride -}}
 {{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
 {{- else -}}

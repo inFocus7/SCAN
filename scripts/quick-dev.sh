@@ -1,23 +1,23 @@
 #!/bin/bash
 
-kind delete cluster --name ksa-dev
-kind create cluster --name ksa-dev
+kind delete cluster --name scan-dev
+kind create cluster --name scan-dev
 
 kubectl apply -f deploy/k8s/namespace.yaml
 kubectl apply -f deploy/k8s/nats.yaml
 kubectl apply -f deploy/k8s/postgres.yaml
 kubectl apply -f deploy/k8s/secrets.example.yaml
 
-KIND_CLUSTER=ksa-dev REPO=ghcr.io/infocus7 VERSION=v0.1.0 VITE_BACKEND_URL=http://localhost:8080 make kind-build-and-load
+KIND_CLUSTER=scan-dev REPO=ghcr.io/infocus7 VERSION=v0.1.0 VITE_BACKEND_URL=http://localhost:8080 make kind-build-and-load
 
 kubectl apply -f deploy/k8s/backend.yaml
 kubectl apply -f deploy/k8s/controller.yaml
 kubectl apply -f deploy/k8s/web.yaml
 
 # wait for controller deployment to be ready
-kubectl wait --for=condition=available --timeout=180s deployment/ksa-controller -n ksa
-kubectl wait --for=condition=available --timeout=180s deployment/ksa-backend -n ksa
-kubectl wait --for=condition=available --timeout=180s deployment/ksa-web -n ksa
+kubectl wait --for=condition=available --timeout=180s deployment/scan-controller -n scan
+kubectl wait --for=condition=available --timeout=180s deployment/scan-backend -n scan
+kubectl wait --for=condition=available --timeout=180s deployment/scan-web -n scan
 
 # Add demo resources (10 namespaces, rand(0-7) deployments, rand(1-5) replicas, rand(1-3) containers)
 rand_range() {
@@ -148,5 +148,5 @@ else
 fi
 
 # port-forward
-kubectl -n ksa port-forward svc/ksa-backend 8080:80 &
-kubectl -n ksa port-forward svc/ksa-web 8081:80 &
+kubectl -n scan port-forward svc/scan-backend 8080:80 &
+kubectl -n scan port-forward svc/scan-web 8081:80 &

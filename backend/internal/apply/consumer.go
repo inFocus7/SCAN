@@ -6,9 +6,9 @@ import (
 	"log"
 	"time"
 
+	"github.com/infocus7/scan/backend/internal/state"
+	wsb "github.com/infocus7/scan/backend/internal/ws"
 	nats "github.com/nats-io/nats.go"
-	"github.com/you/ksa/backend/internal/state"
-	wsb "github.com/you/ksa/backend/internal/ws"
 )
 
 type DeltaMessage struct {
@@ -44,7 +44,7 @@ type containerSpec struct {
 }
 
 func Start(ctx context.Context, natsURL, clusterId string, st *state.HotState, bus *wsb.Bus) error {
-	nc, err := nats.Connect(natsURL, nats.Name("ksa-backend-consumer"))
+	nc, err := nats.Connect(natsURL, nats.Name("scan-backend-consumer"))
 	if err != nil {
 		return err
 	}
@@ -52,8 +52,8 @@ func Start(ctx context.Context, natsURL, clusterId string, st *state.HotState, b
 	if err != nil {
 		return err
 	}
-	subj := "ksa." + clusterId + ".deltas"
-	durable := "ksa-backend-" + clusterId
+	subj := "scan." + clusterId + ".deltas"
+	durable := "scan-backend-" + clusterId
 	_, _ = js.AddConsumer("KUBE-DELTA", &nats.ConsumerConfig{
 		Durable:       durable,
 		FilterSubject: subj,
