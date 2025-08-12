@@ -1,3 +1,5 @@
+![SCAN badge icon](branding/round-logo-transparent.svg)
+
 # SCAN (Slow Cluster Atlas Navigator)
 
 SCAN is a k9s-like visualizer that renders Kubernetes as a living galaxy. This repo contains the v1 monorepo scaffolding:
@@ -27,6 +29,8 @@ Prereqs: Go 1.22+, Node 20+, Docker.
   ```
 
 run `bash ./scripts/quick-dev.sh` for a quick demo setup.
+
+![Demo showcasing SCAN](./branding/demo.gif)
 
 TODO:
 - [x] Change 'ksa' to 'scan: slow cluster atlas navigation'
