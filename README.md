@@ -28,8 +28,13 @@ Prereqs: Go 1.22+, Node 20+, Docker.
 
 See `ksa-v1-design.md` for the full design and roadmap.
 
+run `bash ./scripts/quick-dev.sh` for a quick demo setup.
+
 TODO:
 - [ ] Change 'ksa' to 'scan: slow cluster atlas navigation'
 - [ ] Fix WS drops. 
     - don't know what could have caused this, i think it was when the log streaming was implemented, at earliest.
     - look into the log stream and see if it can affect the rest.
+- [ ] Fix UI reseting on web connection drop+gain so items keep moving
+    - ensure 'Backend: {status}' reflects dropped statuses
+- [ ] Resolve 'error: error parsing STDIN: error converting YAML to JSON: yaml: line 22: mapping values are not allowed in this context' in quick dev script
