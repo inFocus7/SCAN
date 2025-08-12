@@ -32,7 +32,7 @@ export default function DetailsPanel({ snapshot, selectedId, onFocus }: { snapsh
   const memReq = node?.metrics ? (node.metrics as any).mem_mb_req ?? 0 : 0
   const memLim = node?.metrics ? (node.metrics as any).mem_mb_lim ?? 0 : 0
   const norm = (used: number, lim: number) => lim > 0 ? used / lim : 0
-  const fmt = (req: number, used: number, lim: number) => `[${Math.round(req)}:${Math.round(used)}/${lim > 0 ? Math.round(lim) : '∞'}]`
+  const fmt = (req: number, used: number, lim: number) => `[${Math.round(req)}:${Math.round(used)}/${lim > 0 ? Math.round(lim) : 'inf'}]`
 
   // Deployment-level aggregation: sum child pods
   if (node && node.kind === 'Deployment') {
