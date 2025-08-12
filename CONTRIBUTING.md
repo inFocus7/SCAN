@@ -1,6 +1,6 @@
-# Contributing to SCAN
+# Contributing to KSA
 
-Thanks for helping build SCAN (Slow Cluster Atlas Navigator)! This guide covers local builds and dev deployment to a Kubernetes cluster.
+Thanks for helping build KSA (Kubernetes Space Agency)! This guide covers local builds and dev deployment to a Kubernetes cluster.
 
 ## Prerequisites
 - Go 1.22+

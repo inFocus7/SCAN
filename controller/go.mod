@@ -1,4 +1,4 @@
-module github.com/infocus7/scan/controller
+module github.com/you/ksa/controller
 
 go 1.22
 

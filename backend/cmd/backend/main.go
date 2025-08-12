@@ -10,14 +10,14 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/gorilla/websocket"
-	"github.com/infocus7/scan/backend/internal/apply"
-	"github.com/infocus7/scan/backend/internal/db"
-	"github.com/infocus7/scan/backend/internal/migrate"
-	"github.com/infocus7/scan/backend/internal/natsjs"
-	"github.com/infocus7/scan/backend/internal/state"
-	wsb "github.com/infocus7/scan/backend/internal/ws"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/cors"
+	"github.com/you/ksa/backend/internal/apply"
+	"github.com/you/ksa/backend/internal/db"
+	"github.com/you/ksa/backend/internal/migrate"
+	"github.com/you/ksa/backend/internal/natsjs"
+	"github.com/you/ksa/backend/internal/state"
+	wsb "github.com/you/ksa/backend/internal/ws"
 )
 
 type snapshotResponse struct {
@@ -128,7 +128,7 @@ func main() {
 		_ = apply.Start(ctx, nurl, clusterId, hot, bus)
 	}
 
-	log.Printf("SCAN backend listening on %s", addr)
+	log.Printf("KSA Backend listening on %s", addr)
 	if err := http.ListenAndServe(addr, handler); err != nil {
 		log.Fatalf("server error: %v", err)
 	}

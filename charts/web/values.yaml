@@ -1,5 +1,5 @@
 image:
-  repository: ghcr.io/infocus7/scan-web
+  repository: ghcr.io/infocus7/ksa-web
   tag: v0.1.0
   pullPolicy: IfNotPresent
 
@@ -8,7 +8,7 @@ service:
   port: 80
 
 env:
-  VITE_BACKEND_URL: "http://scan-backend.scan.svc"
+  VITE_BACKEND_URL: "http://ksa-backend.ksa.svc"
 
 resources: {}
 

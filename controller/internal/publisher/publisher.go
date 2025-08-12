@@ -20,7 +20,7 @@ type Publisher struct {
 }
 
 func New(natsURL string) (*Publisher, error) {
-	nc, err := nats.Connect(natsURL, nats.Name("scan-controller"))
+	nc, err := nats.Connect(natsURL, nats.Name("ksa-controller"))
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +44,7 @@ func (p *Publisher) PublishDelta(clusterId string, ops []interface{}) error {
 		Ops:        ops,
 	}
 	b, _ := json.Marshal(d)
-	subj := "scan." + clusterId + ".deltas"
+	subj := "ksa." + clusterId + ".deltas"
 	_, err := p.js.Publish(subj, b)
 	return err
 }

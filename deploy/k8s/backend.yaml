@@ -1,11 +1,11 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: scan-backend
-  namespace: scan
+  name: ksa-backend
+  namespace: ksa
 spec:
   selector:
-    app: scan-backend
+    app: ksa-backend
   ports:
     - port: 80
       targetPort: 8080
@@ -14,13 +14,13 @@ spec:
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: scan-backend
-  namespace: scan
+  name: ksa-backend
+  namespace: ksa
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: scan-backend
+  name: ksa-backend
 rules:
   - apiGroups: [""]
     resources: ["pods", "pods/log"]
@@ -29,35 +29,35 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: scan-backend
+  name: ksa-backend
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: scan-backend
+  name: ksa-backend
 subjects:
   - kind: ServiceAccount
-    name: scan-backend
-    namespace: scan
+    name: ksa-backend
+    namespace: ksa
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: scan-backend
-  namespace: scan
+  name: ksa-backend
+  namespace: ksa
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: scan-backend
+      app: ksa-backend
   template:
     metadata:
       labels:
-        app: scan-backend
+        app: ksa-backend
     spec:
-      serviceAccountName: scan-backend
+      serviceAccountName: ksa-backend
       containers:
         - name: backend
-          image: ghcr.io/infocus7/scan-backend:v0.1.0
+          image: ghcr.io/infocus7/ksa-backend:v0.1.0
           imagePullPolicy: IfNotPresent
           env:
             - name: PORT

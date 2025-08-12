@@ -1,13 +1,13 @@
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: scan-controller
-  namespace: scan
+  name: ksa-controller
+  namespace: ksa
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: scan-controller
+  name: ksa-controller
 rules:
   - apiGroups: [""]
     resources: ["namespaces", "nodes", "services", "pods"]
@@ -28,35 +28,35 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: scan-controller
+  name: ksa-controller
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: scan-controller
+  name: ksa-controller
 subjects:
   - kind: ServiceAccount
-    name: scan-controller
-    namespace: scan
+    name: ksa-controller
+    namespace: ksa
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: scan-controller
-  namespace: scan
+  name: ksa-controller
+  namespace: ksa
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: scan-controller
+      app: ksa-controller
   template:
     metadata:
       labels:
-        app: scan-controller
+        app: ksa-controller
     spec:
-      serviceAccountName: scan-controller
+      serviceAccountName: ksa-controller
       containers:
         - name: controller
-          image: ghcr.io/infocus7/scan-controller:v0.1.0
+          image: ghcr.io/infocus7/ksa-controller:v0.1.0
           imagePullPolicy: IfNotPresent
           env:
             - name: CLUSTER_ID

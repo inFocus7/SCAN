@@ -1,6 +1,6 @@
-# SCAN (Slow Cluster Atlas Navigator)
+# KSA (Kubernetes Space Agency)
 
-SCAN is a k9s-like visualizer that renders Kubernetes as a living galaxy. This repo contains the v1 monorepo scaffolding:
+KSA is a k9s-like visualizer that renders Kubernetes as a living galaxy. This repo contains the v1 monorepo scaffolding:
 
 - `controller` (Go): Watches the K8s API using informers and publishes compact deltas to NATS JetStream.
 - `backend` (Go): Consumes deltas, maintains hot state, snapshots to Postgres, and serves the HTTP/WS API.
@@ -26,4 +26,4 @@ Prereqs: Go 1.22+, Node 20+, Docker.
   cd deploy/dev && docker compose up --build
   ```
 
-See `scan-v1-design.md` for the full design and roadmap.
+See `ksa-v1-design.md` for the full design and roadmap.

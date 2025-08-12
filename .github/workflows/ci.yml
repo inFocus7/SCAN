@@ -41,10 +41,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build backend image
-        run: docker build -t scan-backend:ci ./backend
+        run: docker build -t ksa-backend:ci ./backend
       - name: Build controller image
-        run: docker build -t scan-controller:ci ./controller
+        run: docker build -t ksa-controller:ci ./controller
       - name: Build web image
-        run: docker build -t scan-web:ci ./web
+        run: docker build -t ksa-web:ci ./web
 
 

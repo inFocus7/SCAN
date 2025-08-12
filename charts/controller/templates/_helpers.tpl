@@ -1,12 +1,12 @@
-{{- define "scan-controller.name" -}}
+{{- define "ksa-controller.name" -}}
 {{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
-{{- define "scan-controller.chart" -}}
+{{- define "ksa-controller.chart" -}}
 {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- end -}}
 
-{{- define "scan-controller.fullname" -}}
+{{- define "ksa-controller.fullname" -}}
 {{- if .Values.fullnameOverride -}}
 {{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
 {{- else -}}

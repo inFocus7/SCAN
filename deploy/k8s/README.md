@@ -20,17 +20,17 @@ kubectl apply -f deploy/k8s/controller.yaml
 
 Verify:
 ```sh
-kubectl -n scan get pods
-kubectl -n scan get svc
+kubectl -n ksa get pods
+kubectl -n ksa get svc
 ```
 
 Port-forward to test:
 ```sh
-kubectl -n scan port-forward svc/scan-backend 8080:80
+kubectl -n ksa port-forward svc/ksa-backend 8080:80
 # Open another terminal for the web (if not behind ingress)
-kubectl -n scan port-forward svc/scan-web 8081:80
+kubectl -n ksa port-forward svc/ksa-web 8081:80
 # Optional: NATS monitoring
-kubectl -n scan port-forward svc/nats 8222:8222
+kubectl -n ksa port-forward svc/nats 8222:8222
 ```
 
 Then open:

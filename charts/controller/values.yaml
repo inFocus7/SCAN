@@ -1,11 +1,11 @@
 image:
-  repository: ghcr.io/infocus7/scan-controller
+  repository: ghcr.io/infocus7/ksa-controller
   tag: v0.1.0
   pullPolicy: IfNotPresent
 
 env:
   CLUSTER_ID: "default"
-  NATS_URL: "nats://nats.scan.svc:4222"
+  NATS_URL: "nats://nats.ksa.svc:4222"
 
 serviceAccount:
   create: true
