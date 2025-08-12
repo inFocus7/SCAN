@@ -11,6 +11,8 @@ SCAN is a k9s-like visualizer that renders Kubernetes as a living galaxy. This r
 - `deploy/dev`: Local development `docker-compose` (NATS, Postgres, Backend).
 - `charts`: Helm charts (to be filled in later phases).
 
+**IMPORTANT: THIS IS HEAVY AND MAY REQUIRE DECENT AMOUNT OF GPU USAGE FOR THE WEBUI. TRY THIS AT YOUR OWN RISK! (at least until this _eventually_ gets rebranded to _CAN: ~~Slow~~ Cluster Atlas Navigator_)**
+
 ## Quick start (local)
 
 Prereqs: Go 1.22+, Node 20+, Docker.
